@@ -552,14 +552,11 @@
     <div id="keyPanel" class="overlay-panel" style="display:none;">
         <div class="overlay-card">
             <h2>Kunci API milikmu</h2>
-            <p>BubbleTL memakai kunci API milikmu sendiri. Kunci hanya tersimpan di browser ini dan hanya dikirim ke penyedia AI pilihanmu — BubbleTL tidak punya server dan tidak menerima kuncimu.</p>
+            <p>BubbleTL memakai kunci API milikmu sendiri, dari penyedia AI apa pun. Cukup tulis nama bebas dan kuncinya. Kunci hanya tersimpan di browser ini dan hanya dikirim ke penyedia AI yang bersangkutan — BubbleTL tidak punya server dan tidak menerima kuncimu.</p>
             <div id="daftarKunci" style="display:flex; flex-direction:column; gap:14px;"></div>
             <h2 style="font-size:0.95rem;">Tambah kunci</h2>
-            <label>Penyedia
-                <select id="penyediaKunci">
-                    <option value="gemini">Gemini (Google AI Studio)</option>
-                    <option value="groq">Groq</option>
-                </select>
+            <label>Nama
+                <input type="text" id="namaKunci" placeholder="mis. Gemini utama" maxlength="40" autocomplete="off">
             </label>
             <label>Kunci API
                 <input type="password" id="nilaiKunci" placeholder="Tempel kunci API di sini" autocomplete="off">
@@ -568,7 +565,7 @@
                 <button onclick="tambahKunciDariForm()">Simpan kunci</button>
                 <button class="btn-sec" onclick="tutupPanelKunci()">Tutup</button>
             </div>
-            <p>Belum punya kunci? Buat gratis: Gemini di <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a>, Groq di <a href="https://console.groq.com/keys" target="_blank" rel="noopener">Groq Console</a>. Maksimal 5 kunci per penyedia; kalau satu kunci kena batas harian, BubbleTL otomatis memakai kunci berikutnya.</p>
+            <p>Belum punya kunci? Buat gratis: Gemini di <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a>, Groq di <a href="https://console.groq.com/keys" target="_blank" rel="noopener">Groq Console</a>. Maksimal 5 kunci seluruhnya. Penyedia dikenali otomatis dari bentuk kunci (Gemini diawali AIza, Groq diawali gsk_) atau dari nama yang kamu tulis (mis. tulis OpenRouter untuk kunci OpenRouter, OpenAI untuk kunci OpenAI).</p>
         </div>
     </div>
 
@@ -621,7 +618,16 @@
     "Dialog terdeteksi (": "Detected dialogues (",
     "Hapus": "Delete",
     "Kunci API milikmu": "Your API Keys",
-    "BubbleTL memakai kunci API milikmu sendiri. Kunci hanya tersimpan di browser ini dan hanya dikirim ke penyedia AI pilihanmu — BubbleTL tidak punya server dan tidak menerima kuncimu.": "BubbleTL uses your own API keys. Keys are stored only in this browser and are sent only to the AI provider you choose — BubbleTL has no server and never receives your keys.",
+    "BubbleTL memakai kunci API milikmu sendiri, dari penyedia AI apa pun. Cukup tulis nama bebas dan kuncinya. Kunci hanya tersimpan di browser ini dan hanya dikirim ke penyedia AI yang bersangkutan — BubbleTL tidak punya server dan tidak menerima kuncimu.": "BubbleTL uses your own API keys, from any AI provider. Just give each key a name of your choice and paste the key. Keys are stored only in this browser and are sent only to the AI provider they belong to — BubbleTL has no server and never receives your keys.",
+    "Nama": "Name",
+    "mis. Gemini utama": "e.g. Main Gemini",
+    "Terdeteksi: Gemini": "Detected: Gemini",
+    "Terdeteksi: Groq": "Detected: Groq",
+    "Terdeteksi: OpenAI": "Detected: OpenAI",
+    "Terdeteksi: OpenRouter": "Detected: OpenRouter",
+    "Terdeteksi: tidak dikenali": "Detected: not recognized",
+    "Belum ada kunci tersimpan. Tambahkan lewat tombol \"Kunci API\" di atas.": "No keys saved yet. Add one via the \"API Keys\" button above.",
+    "Penyedia AI tidak dikenali dari nama atau bentuk kuncimu. Tulis nama penyedianya pada nama kunci (mis. Gemini, Groq, OpenAI, atau OpenRouter).": "The AI provider could not be recognized from your key's name or shape. Write the provider's name in the key's name (e.g. Gemini, Groq, OpenAI, or OpenRouter).",
     "Tambah kunci": "Add a key",
     "Penyedia": "Provider",
     "Tempel kunci API di sini": "Paste your API key here",
@@ -629,15 +635,15 @@
     "Tutup": "Close",
     "Belum punya kunci? Buat gratis: Gemini di": "Don't have a key yet? Create one for free: Gemini at",
     ", Groq di": ", Groq at",
-    ". Maksimal 5 kunci per penyedia; kalau satu kunci kena batas harian, BubbleTL otomatis memakai kunci berikutnya.": ". Maximum 5 keys per provider; when one key hits its daily limit, BubbleTL automatically uses the next one.",
+    ". Maksimal 5 kunci seluruhnya. Penyedia dikenali otomatis dari bentuk kunci (Gemini diawali AIza, Groq diawali gsk_) atau dari nama yang kamu tulis (mis. tulis OpenRouter untuk kunci OpenRouter, OpenAI untuk kunci OpenAI).": ". Maximum 5 keys in total. The provider is recognized automatically from the key's shape (Gemini keys start with AIza, Groq keys with gsk_) or from the name you write (e.g. write OpenRouter for an OpenRouter key, OpenAI for an OpenAI key).",
     "Belum ada kunci.": "No keys yet.",
-    "Catatan lokal di perangkat ini, terhitung sejak tengah malam. Sebagai patokan, jatah gratis Gemini kira-kira 20 permintaan per hari untuk tiap model pada tiap kunci; kalau satu kunci habis, BubbleTL otomatis mencoba kunci dan mesin berikutnya.": "A local note on this device, counted from midnight. As a guide, the free Gemini quota is roughly 20 requests per day for each model on each key; when one key runs out, BubbleTL automatically tries the next key and engine.",
+    "Catatan lokal di perangkat ini, terhitung sejak tengah malam. Sebagai patokan, jatah gratis Gemini kira-kira 20 permintaan per hari untuk tiap model pada tiap kunci; kalau satu kunci habis, BubbleTL otomatis mencoba kunci berikutnya.": "A local note on this device, counted from midnight. As a guide, the free Gemini quota is roughly 20 requests per day for each model on each key; when one key runs out, BubbleTL automatically tries the next key.",
     "Memproses dengan AI...": "Processing with AI...",
     "Kunci API tersimpan di browser ini.": "API key saved in this browser.",
     "Tempel dulu kunci API-nya.": "Paste the API key first.",
     "Kunci ini sudah tersimpan.": "This key is already saved.",
     "Hapus kunci ini dari browser ini?": "Delete this key from this browser?",
-    "Belum ada kunci API. Tambahkan kunci Gemini (gratis dari Google AI Studio) lewat tombol \"Kunci API\" di atas.": "No API key yet. Add a Gemini key (free from Google AI Studio) via the \"API Keys\" button above.",
+    "Belum ada kunci API. Tambahkan kunci API milikmu (dari penyedia AI apa pun) lewat tombol \"Kunci API\" di atas.": "No API key yet. Add your own API key (from any AI provider) via the \"API Keys\" button above.",
     "Pustaka PDF belum termuat. Periksa koneksi internet lalu muat ulang halaman.": "The PDF library has not loaded. Check your internet connection and reload the page.",
     "Pustaka pembuat PDF belum termuat. Periksa koneksi internet lalu muat ulang halaman.": "The PDF maker library has not loaded. Check your internet connection and reload the page.",
     "Pilih Model AI": "Choose the AI model",
@@ -672,7 +678,9 @@
     [/^Tidak bisa menghubungi server Google: ([\s\S]+)$/, function (m) { return "Could not reach Google's servers: " + m[1]; }],
     [/^Tidak bisa menghubungi server Groq: ([\s\S]+)$/, function (m) { return "Could not reach Groq's servers: " + m[1]; }],
     [/^Satu kunci Gemini ditolak \(tidak sah \/ tidak ada izin\): ([\s\S]+)$/, function (m) { return "One Gemini key was rejected (invalid / no permission): " + m[1]; }],
-    [/^Semua kunci dan mesin sudah dicoba\. Pesan terakhir: ([\s\S]+)$/, function (m) { return "All keys and engines have been tried. Last message: " + m[1]; }]
+    [/^Semua kunci sudah dicoba\. Pesan terakhir: ([\s\S]+)$/, function (m) { return "All keys have been tried. Last message: " + m[1]; }],
+    [/^(\d+) dari 5 kunci tersimpan$/, function (m) { return m[1] + " of 5 keys saved"; }],
+    [/^Maksimal (\d+) kunci seluruhnya\.$/, function (m) { return "Maximum " + m[1] + " keys in total."; }]
   ];
   var lang = "en";
   try { lang = localStorage.getItem("bubbletl-lang") || "en"; } catch (e) {}
