@@ -23,23 +23,51 @@ let posisiKuas = null;
 
 // ===== Kunci API milik pengguna sendiri =====
 // BubbleTL tidak punya server dan tidak ada login. Setiap pengguna memakai
-// kunci API AI miliknya sendiri; kunci hanya tersimpan di browser ini
-// (localStorage) dan hanya dikirim ke penyedia AI yang bersangkutan.
+// kunci API AI miliknya sendiri, dari penyedia apa pun: cukup tulis NAMA
+// (bebas) dan KUNCI-nya. Maksimal 5 kunci seluruhnya. Kunci hanya tersimpan
+// di browser ini (localStorage) dan hanya dikirim ke penyedia yang sesuai.
+// Penyedia dikenali otomatis dari bentuk kunci (Gemini diawali "AIza",
+// Groq diawali "gsk_") atau dari nama yang ditulis pengguna (mis. nama
+// mengandung "OpenRouter" atau "OpenAI").
 const MAKS_KUNCI = 5;
 const MODEL_GEMINI_AUTO = ["gemini-3.6-flash", "gemini-3-flash-preview", "gemini-3.8-flash"];
 const MODEL_GROQ = "qwen/qwen3.8-27b";
+const MODEL_OPENAI = "gpt-4o-mini";
+const MODEL_OPENROUTER = "openai/gpt-4o-mini";
 const jedaMs = (ms) => new Promise(r => setTimeout(r, ms));
 
-function ambilKunciSemua() {
-    try { const s = JSON.parse(localStorage.getItem('bubbletl_keys') || '{}'); return s && typeof s === 'object' ? s : {}; }
-    catch (e) { return {}; }
+function daftarKunci() {
+    try {
+        const s = JSON.parse(localStorage.getItem('bubbletl_keys') || 'null');
+        if (Array.isArray(s)) return s.filter(e => e && e.kunci).slice(0, MAKS_KUNCI);
+        if (s && typeof s === 'object') {
+            // Migrasi format lama (per penyedia) ke format daftar nama+kunci.
+            const hasil = [];
+            (s.gemini || []).forEach((k, i) => hasil.push({ nama: 'Gemini ' + (i + 1), kunci: k }));
+            (s.groq || []).forEach((k, i) => hasil.push({ nama: 'Groq ' + (i + 1), kunci: k }));
+            const potong = hasil.slice(0, MAKS_KUNCI);
+            localStorage.setItem('bubbletl_keys', JSON.stringify(potong));
+            return potong;
+        }
+    } catch (e) {}
+    return [];
 }
-function daftarKunci(penyedia) {
-    const s = ambilKunciSemua();
-    return Array.isArray(s[penyedia]) ? s[penyedia] : [];
-}
-function simpanKunciSemua(s) { localStorage.setItem('bubbletl_keys', JSON.stringify(s)); }
+function simpanKunci(daftar) { localStorage.setItem('bubbletl_keys', JSON.stringify(daftar.slice(0, MAKS_KUNCI))); }
 function samarkanKunci(k) { return k.length <= 10 ? '••••••' : k.slice(0, 6) + '••••' + k.slice(-4); }
+
+function deteksiPenyedia(e) {
+    const k = (e.kunci || '').trim();
+    const n = (e.nama || '').toLowerCase();
+    if (k.startsWith('AIza')) return 'gemini';
+    if (k.startsWith('gsk_')) return 'groq';
+    if (/openrouter/.test(n)) return 'openrouter';
+    if (/openai|gpt/.test(n)) return 'openai';
+    if (k.startsWith('sk-')) return 'openai';
+    if (/gemini|google/.test(n)) return 'gemini';
+    if (/groq/.test(n)) return 'groq';
+    return '';
+}
+const LABEL_PENYEDIA = { gemini: 'Gemini', groq: 'Groq', openai: 'OpenAI', openrouter: 'OpenRouter', '': 'tidak dikenali' };
 
 function escapeHtml(s) {
     return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -50,12 +78,12 @@ function ambilPemakaian() {
     const hari = new Date().toLocaleDateString('en-CA');
     let p = null;
     try { p = JSON.parse(localStorage.getItem('bubbletl_usage') || 'null'); } catch (e) {}
-    if (!p || p.tanggal !== hari) p = { tanggal: hari, gemini: 0, groq: 0 };
+    if (!p || p.tanggal !== hari || typeof p.per !== 'object' || !p.per) p = { tanggal: hari, per: {} };
     return p;
 }
-function catatPemakaian(penyedia) {
+function catatPemakaian(nama) {
     const p = ambilPemakaian();
-    p[penyedia] = (p[penyedia] || 0) + 1;
+    p.per[nama] = (p.per[nama] || 0) + 1;
     localStorage.setItem('bubbletl_usage', JSON.stringify(p));
     muatPanelPemakaian();
 }
@@ -63,11 +91,14 @@ function muatPanelPemakaian() {
     const box = document.getElementById('panelLimitIsi');
     if (!box) return;
     const p = ambilPemakaian();
-    const jG = daftarKunci('gemini').length, jQ = daftarKunci('groq').length;
-    box.innerHTML =
-        `<div class="limit-row"><span>Gemini (${jG} kunci)</span><b>${p.gemini} permintaan</b></div>` +
-        `<div class="limit-row"><span>Groq (${jQ} kunci)</span><b>${p.groq} permintaan</b></div>` +
-        '<p style="color:var(--muted); font-size:0.75rem;">Catatan lokal di perangkat ini, terhitung sejak tengah malam. Sebagai patokan, jatah gratis Gemini kira-kira 20 permintaan per hari untuk tiap model pada tiap kunci; kalau satu kunci habis, BubbleTL otomatis mencoba kunci dan mesin berikutnya.</p>';
+    const daftar = daftarKunci();
+    if (!daftar.length) {
+        box.innerHTML = '<p>Belum ada kunci tersimpan. Tambahkan lewat tombol "Kunci API" di atas.</p>';
+        return;
+    }
+    box.innerHTML = daftar.map(e =>
+        `<div class="limit-row"><span>${escapeHtml(e.nama)}</span><b>${p.per[e.nama] || 0} permintaan</b></div>`
+    ).join('') + '<p style="color:var(--muted); font-size:0.75rem;">Catatan lokal di perangkat ini, terhitung sejak tengah malam. Sebagai patokan, jatah gratis Gemini kira-kira 20 permintaan per hari untuk tiap model pada tiap kunci; kalau satu kunci habis, BubbleTL otomatis mencoba kunci berikutnya.</p>';
 }
 
 // ===== Panel kunci API lokal =====
@@ -78,36 +109,38 @@ function bukaPanelKunci() {
 function tutupPanelKunci() { document.getElementById('keyPanel').style.display = 'none'; }
 function muatDaftarKunci() {
     const box = document.getElementById('daftarKunci');
-    const grup = [['gemini', 'Gemini (Google AI Studio)'], ['groq', 'Groq']];
-    box.innerHTML = grup.map(([id, nama]) => {
-        const ks = daftarKunci(id);
-        const isi = ks.length
-            ? ks.map((k, i) => `<div class="kunci-item"><div class="kunci-nama"><span>${escapeHtml(samarkanKunci(k))}</span><button class="btn-hapus" onclick="hapusKunciLokal('${id}', ${i})">Hapus</button></div><div class="kunci-meta">Kunci ${i + 1} dari ${ks.length}</div></div>`).join('')
-            : '<p>Belum ada kunci.</p>';
-        return `<div style="display:flex; flex-direction:column; gap:8px;"><h2 style="font-size:0.95rem;">${nama} — ${ks.length}/${MAKS_KUNCI} kunci</h2>${isi}</div>`;
-    }).join('');
+    const daftar = daftarKunci();
+    if (!daftar.length) { box.innerHTML = '<p>Belum ada kunci.</p>'; return; }
+    box.innerHTML = `<p>${daftar.length} dari ${MAKS_KUNCI} kunci tersimpan</p>` + daftar.map((e, i) =>
+        `<div class="kunci-item"><div class="kunci-nama"><span>${escapeHtml(e.nama)}</span><button class="btn-hapus" onclick="hapusKunciLokal(${i})">Hapus</button></div><div class="kunci-meta">${escapeHtml(samarkanKunci(e.kunci))} · Terdeteksi: ${LABEL_PENYEDIA[deteksiPenyedia(e)]}</div></div>`
+    ).join('');
 }
 function tambahKunciDariForm() {
-    const penyedia = document.getElementById('penyediaKunci').value;
+    const inputNama = document.getElementById('namaKunci');
     const input = document.getElementById('nilaiKunci');
     const nilai = input.value.trim();
     if (!nilai) { alert('Tempel dulu kunci API-nya.'); return; }
-    const s = ambilKunciSemua();
-    if (!Array.isArray(s[penyedia])) s[penyedia] = [];
-    if (s[penyedia].includes(nilai)) { alert('Kunci ini sudah tersimpan.'); return; }
-    if (s[penyedia].length >= MAKS_KUNCI) { alert(`Maksimal ${MAKS_KUNCI} kunci untuk penyedia ini.`); return; }
-    s[penyedia].push(nilai);
-    simpanKunciSemua(s);
+    const daftar = daftarKunci();
+    if (daftar.some(e => e.kunci === nilai)) { alert('Kunci ini sudah tersimpan.'); return; }
+    if (daftar.length >= MAKS_KUNCI) { alert(`Maksimal ${MAKS_KUNCI} kunci seluruhnya.`); return; }
+    let nama = inputNama.value.trim();
+    if (!nama) {
+        const label = LABEL_PENYEDIA[deteksiPenyedia({ nama: '', kunci: nilai })];
+        nama = (label === 'tidak dikenali' ? 'Kunci' : label) + ' ' + (daftar.length + 1);
+    }
+    daftar.push({ nama, kunci: nilai });
+    simpanKunci(daftar);
+    inputNama.value = '';
     input.value = '';
     muatDaftarKunci();
     muatPanelPemakaian();
     setStatus('Kunci API tersimpan di browser ini.');
 }
-function hapusKunciLokal(penyedia, idx) {
+function hapusKunciLokal(idx) {
     if (!confirm('Hapus kunci ini dari browser ini?')) return;
-    const s = ambilKunciSemua();
-    if (Array.isArray(s[penyedia])) s[penyedia].splice(idx, 1);
-    simpanKunciSemua(s);
+    const daftar = daftarKunci();
+    daftar.splice(idx, 1);
+    simpanKunci(daftar);
     muatDaftarKunci();
     muatPanelPemakaian();
 }
@@ -147,62 +180,73 @@ function bungkusGemini(teks) {
     const bersih = (teks || '').trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '');
     return { candidates: [{ content: { role: 'model', parts: [{ text: bersih }] } }] };
 }
-async function cobaGroq(kunci, contents, generationConfig) {
-    const payload = { model: MODEL_GROQ, messages: geminiKeOpenAI(contents), max_tokens: 4096 };
+// Untuk penyedia bergaya OpenAI (Groq, OpenAI, OpenRouter).
+async function cobaKompatibel(kunci, url, model, contents, generationConfig, label) {
+    const payload = { model, messages: geminiKeOpenAI(contents), max_tokens: 4096 };
     if (generationConfig && typeof generationConfig.temperature === 'number') payload.temperature = generationConfig.temperature;
     let res, data;
     try {
-        res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+        res = await fetch(url, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + kunci },
             body: JSON.stringify(payload)
         });
         data = await res.json().catch(() => null);
     } catch (e) {
-        return { ok: false, overload: true, status: 502, pesan: 'Tidak bisa menghubungi server Groq: ' + e.message };
+        return { ok: false, overload: true, status: 502, pesan: `Tidak bisa menghubungi server ${label}: ` + e.message };
     }
     if (res.ok && data && data.choices && data.choices[0] && data.choices[0].message)
         return { ok: true, data: bungkusGemini(data.choices[0].message.content) };
     const pesan = (data && data.error && (data.error.message || data.error)) || `HTTP ${res.status}`;
-    return { ok: false, overload: res.status === 429 || res.status === 503 || res.status >= 500 || res.status === 401 || res.status === 403, status: res.status, pesan: 'Groq: ' + pesan };
+    return { ok: false, overload: res.status === 429 || res.status === 503 || res.status >= 500 || res.status === 401 || res.status === 403, status: res.status, pesan: `${label}: ` + pesan };
 }
 
-// Rantai pemanggilan: Gemini (putar kunci, lalu model) -> Groq (putar kunci).
+// Rantai pemanggilan: kunci dicoba satu per satu mengikuti urutan daftar.
+// Kunci Gemini menjalankan rantai modelnya; kunci lain satu panggilan.
 // Mengembalikan data berbentuk respons Gemini, sama seperti versi server dulu.
 async function panggilAI(body) {
     const { contents, generationConfig } = body;
     const models = body.model && body.model !== 'auto' ? [body.model] : MODEL_GEMINI_AUTO;
-    const kunciGemini = daftarKunci('gemini');
-    const kunciGroq = daftarKunci('groq');
-    if (!kunciGemini.length && !kunciGroq.length) {
+    const daftar = daftarKunci();
+    if (!daftar.length) {
         bukaPanelKunci();
-        throw new Error('Belum ada kunci API. Tambahkan kunci Gemini (gratis dari Google AI Studio) lewat tombol "Kunci API" di atas.');
+        throw new Error('Belum ada kunci API. Tambahkan kunci API milikmu (dari penyedia AI apa pun) lewat tombol "Kunci API" di atas.');
     }
     let pesanTerakhir = '';
+    let adaDikenali = false;
     let lokasiDitolak = false;
-    for (const kunci of kunciGemini) {
-        if (lokasiDitolak) break;
-        let kunciMati = false;
-        for (const model of models) {
-            if (kunciMati || lokasiDitolak) break;
-            for (let coba = 1; coba <= 2; coba++) {
-                const r = await cobaGemini(kunci, model, contents, generationConfig);
-                if (r.ok) { catatPemakaian('gemini'); return r.data; }
-                pesanTerakhir = r.pesan;
-                if (r.lokasiDitolak) { lokasiDitolak = true; break; }
-                if (r.kunciMati) { kunciMati = true; break; }
-                if (!r.overload) throw new Error(r.pesan);
-                if (coba < 2) await jedaMs(2500);
+    for (const e of daftar) {
+        const p = deteksiPenyedia(e);
+        if (!p) continue;
+        adaDikenali = true;
+        if (p === 'gemini') {
+            if (lokasiDitolak) continue;
+            let kunciMati = false;
+            for (const model of models) {
+                if (kunciMati || lokasiDitolak) break;
+                for (let coba = 1; coba <= 2; coba++) {
+                    const r = await cobaGemini(e.kunci, model, contents, generationConfig);
+                    if (r.ok) { catatPemakaian(e.nama); return r.data; }
+                    pesanTerakhir = r.pesan;
+                    if (r.lokasiDitolak) { lokasiDitolak = true; break; }
+                    if (r.kunciMati) { kunciMati = true; break; }
+                    if (!r.overload) throw new Error(r.pesan);
+                    if (coba < 2) await jedaMs(2500);
+                }
             }
+        } else {
+            const r = p === 'groq'
+                ? await cobaKompatibel(e.kunci, 'https://api.groq.com/openai/v1/chat/completions', MODEL_GROQ, contents, generationConfig, 'Groq')
+                : p === 'openai'
+                ? await cobaKompatibel(e.kunci, 'https://api.openai.com/v1/chat/completions', MODEL_OPENAI, contents, generationConfig, 'OpenAI')
+                : await cobaKompatibel(e.kunci, 'https://openrouter.ai/api/v1/chat/completions', MODEL_OPENROUTER, contents, generationConfig, 'OpenRouter');
+            if (r.ok) { catatPemakaian(e.nama); return r.data; }
+            pesanTerakhir = r.pesan;
+            if (!r.overload) throw new Error(r.pesan);
         }
     }
-    for (const kunci of kunciGroq) {
-        const r = await cobaGroq(kunci, contents, generationConfig);
-        if (r.ok) { catatPemakaian('groq'); return r.data; }
-        pesanTerakhir = r.pesan;
-        if (!r.overload) throw new Error(r.pesan);
-    }
-    throw new Error('Semua kunci dan mesin sudah dicoba. Pesan terakhir: ' + (pesanTerakhir || 'tidak diketahui'));
+    if (!adaDikenali) throw new Error('Penyedia AI tidak dikenali dari nama atau bentuk kuncimu. Tulis nama penyedianya pada nama kunci (mis. Gemini, Groq, OpenAI, atau OpenRouter).');
+    throw new Error('Semua kunci sudah dicoba. Pesan terakhir: ' + (pesanTerakhir || 'tidak diketahui'));
 }
 
 muatPanelPemakaian();
