@@ -1,0 +1,803 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>BubbleTL: AI Manga & Comic Translator</title>
+    <meta name="description" content="BubbleTL: a free AI manga and comic translator that runs entirely in your browser with your own API keys. No sign-up, no server.">
+    <link rel="icon" href="favicon.ico" sizes="any">
+    <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
+    <link rel="apple-touch-icon" href="apple-touch-icon.png">
+    <link href="https://fonts.googleapis.com/css2?family=Bangers&family=Comic+Neue:ital,wght@0,700;1,700&family=Patrick+Hand&family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
+    <style>
+/* Hallmark · v2.0.0 · redesign: restyle · scope: app · BubbleTL: tema terang sederhana warisan RielTL, satu aksen merah pena, Plus Jakarta Sans; tanpa gerbang masuk */
+/* waive 24b · skala jarak ringkas bawaan alat dipertahankan agar tata letak kerja tidak berubah */
+        :root {
+            --bg: #F6F4EF;
+            --panel: #FFFDF9;
+            --card: #FFFDF9;
+            --border: #E2DCD0;
+            --ink: #20242E;
+            --muted: #6E6A5E;
+            --accent: #BC3B2A;
+            --accent-hover: #9E2F21;
+            --dark: #20242E;
+            --dark-hover: #333947;
+            --ok: #1F7A4D;
+            --ok-hover: #18603D;
+            --danger: #B3261E;
+            --canvas-bg: #EAE6DB;
+            --focus: #BC3B2A;
+            --radius: 10px;
+            --font-ui: 'Plus Jakarta Sans', sans-serif;
+            --on-accent: #FFF9F2;
+            --shadow-card: rgba(32, 36, 46, 0.18);
+            --shadow-canvas: rgba(32, 36, 46, 0.25);
+            --scrim: rgba(32, 36, 46, 0.45);
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        html, body { overflow-x: clip; }
+        body {
+            font-family: var(--font-ui);
+            background: var(--bg);
+            color: var(--ink);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+        :focus-visible {
+            outline: 2px solid var(--focus);
+            outline-offset: 2px;
+        }
+        h1, h2 { text-wrap: balance; }
+        button:active { transform: translateY(1px); }
+        .file-btn:active { transform: translateY(1px); }
+
+        /* ---------- gerbang masuk ---------- */
+        .auth-view {
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 18px;
+            padding: 24px 16px;
+        }
+        .auth-brand {
+            text-align: center;
+        }
+        .auth-logo { width: 64px; height: 64px; margin-bottom: 10px; }
+        .brand-logo { width: 28px; height: 28px; }
+        .wordmark {
+            font-size: 2rem;
+            font-weight: 800;
+            letter-spacing: -0.5px;
+            color: var(--ink);
+        }
+        .wordmark em {
+            font-style: normal;
+            color: var(--accent);
+        }
+        .auth-brand p {
+            color: var(--muted);
+            font-size: 0.92rem;
+            margin-top: 4px;
+        }
+        .auth-card {
+            background: var(--panel);
+            border: 1px solid var(--border);
+            border-radius: 16px;
+            padding: 24px;
+            width: 100%;
+            max-width: 380px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+        .auth-card h1 {
+            font-size: 1.15rem;
+            font-weight: 700;
+            margin-bottom: 2px;
+        }
+        .auth-card input { width: 100%; }
+        .auth-row { display: flex; gap: 8px; flex-wrap: wrap; }
+        .auth-note { font-size: 0.8rem; color: var(--muted); }
+        .auth-error { color: var(--danger); font-size: 0.85rem; display: none; }
+
+        /* ---------- aplikasi ---------- */
+        .navbar {
+            background: var(--panel);
+            border-bottom: 1px solid var(--border);
+            padding: 12px 16px;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+        }
+        .brand {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-weight: 800;
+            font-size: 1.2rem;
+            letter-spacing: -0.5px;
+        }
+        .brand em { font-style: normal; color: var(--accent); }
+        .badge {
+            font-size: 0.7rem;
+            font-weight: 600;
+            background: var(--bg);
+            border: 1px solid var(--border);
+            padding: 2px 7px;
+            border-radius: 6px;
+            color: var(--muted);
+        }
+        .api-group {
+            display: flex;
+            gap: 6px;
+            align-items: center;
+            flex: 1;
+            justify-content: flex-end;
+            max-width: 420px;
+        }
+        .api-group .email { font-size: 0.85rem; color: var(--muted); }
+
+        input, select, textarea {
+            background: var(--panel);
+            border: 1px solid var(--border);
+            color: var(--ink);
+            padding: 8px 10px;
+            border-radius: 8px;
+            font-size: 0.88rem;
+            font-family: inherit;
+            outline: none;
+        }
+        input:focus, select:focus, textarea:focus { outline: 2px solid var(--focus); outline-offset: 1px; }
+
+        button {
+            background: var(--accent);
+            color: var(--on-accent);
+            border: 1px solid var(--accent);
+            padding: 8px 13px;
+            border-radius: 8px;
+            font-weight: 600;
+            font-size: 0.88rem;
+            font-family: inherit;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            transition: background-color 0.15s ease, border-color 0.15s ease;
+            white-space: nowrap;
+        }
+        button:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); }
+        button:disabled { opacity: 0.45; cursor: not-allowed; }
+        button.btn-sec { background: var(--panel); color: var(--ink); border: 1px solid var(--border); }
+        button.btn-sec:hover:not(:disabled) { background: var(--bg); border-color: var(--border); }
+        button.btn-acc { background: var(--dark); border-color: var(--dark); }
+        button.btn-acc:hover:not(:disabled) { background: var(--dark-hover); border-color: var(--dark-hover); }
+        button.btn-ok { background: var(--ok); border-color: var(--ok); }
+        button.btn-ok:hover:not(:disabled) { background: var(--ok-hover); border-color: var(--ok-hover); }
+        button.btn-del { background: transparent; color: var(--danger); border: none; padding: 4px 8px; font-size: 0.78rem; }
+        button.btn-del:hover:not(:disabled) { background: transparent; border: none; text-decoration: underline; }
+
+        .toolbar {
+            background: var(--panel);
+            border-bottom: 1px solid var(--border);
+            padding: 10px 16px;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            align-items: center;
+        }
+        .file-btn {
+            background: var(--panel);
+            border: 1px solid var(--border);
+            color: var(--ink);
+            padding: 8px 13px;
+            border-radius: 8px;
+            font-size: 0.88rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background-color 0.15s ease;
+        }
+        .file-btn:hover { background: var(--bg); }
+        input[type="file"] { display: none; }
+
+        .page-nav {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            background: var(--bg);
+            padding: 4px 8px;
+            border-radius: 8px;
+            border: 1px solid var(--border);
+            font-size: 0.88rem;
+        }
+        .page-nav button { padding: 4px 8px; }
+        .page-nav svg { display: block; }
+        .status-bar {
+            margin-left: auto;
+            font-size: 0.85rem;
+            color: var(--muted);
+        }
+
+        .main {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) 350px;
+            flex: 1;
+            min-height: 0;
+        }
+        @media (max-width: 900px) {
+            .main { grid-template-columns: minmax(0, 1fr); }
+            .status-bar { width: 100%; margin-left: 0; }
+        }
+
+        .canvas-wrapper {
+            background: var(--canvas-bg);
+            padding: 16px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            overflow: auto;
+            position: relative;
+            min-height: 55vh;
+        }
+        canvas {
+            max-width: 100%;
+            height: auto;
+            box-shadow: 0 8px 30px var(--shadow-canvas);
+            border-radius: 4px;
+            touch-action: none;
+            cursor: default;
+            transform-origin: center center;
+        }
+        .btn-reset-zoom {
+            position: absolute;
+            top: 12px;
+            right: 12px;
+            z-index: 5;
+            background: var(--panel);
+            color: var(--ink);
+            border: 1px solid var(--border);
+            border-radius: 999px;
+            padding: 7px 14px;
+            font: inherit;
+            font-size: 0.82rem;
+            font-weight: 600;
+            cursor: pointer;
+            box-shadow: 0 4px 14px var(--shadow-canvas);
+        }
+        .btn-reset-zoom:hover { border-color: var(--accent); color: var(--accent); }
+        .empty-state {
+            text-align: center;
+            color: var(--muted);
+            max-width: 320px;
+        }
+        .empty-state h2 { color: var(--ink); font-size: 1.05rem; }
+        .empty-state p { margin-top: 8px; font-size: 0.88rem; }
+
+        .inspector {
+            background: var(--panel);
+            border-left: 1px solid var(--border);
+            padding: 14px;
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+            overflow-y: auto;
+            max-height: calc(100vh - 115px);
+        }
+        @media (max-width: 900px) {
+            .inspector { border-left: none; border-top: 1px solid var(--border); max-height: none; }
+        }
+        .section-title {
+            font-size: 0.88rem;
+            color: var(--ink);
+            font-weight: 700;
+            margin-bottom: 6px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .gaya-target {
+            font-size: 0.8rem;
+            color: var(--muted);
+            margin-bottom: 8px;
+        }
+        .style-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+            background: var(--bg);
+            padding: 10px;
+            border-radius: var(--radius);
+            border: 1px solid var(--border);
+        }
+        .control-item {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+            font-size: 0.8rem;
+            color: var(--muted);
+        }
+        .checkbox-row {
+            grid-column: span 2;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 0.85rem;
+            color: var(--ink);
+            padding-top: 4px;
+        }
+        button.btn-aktif { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+        button.btn-aktif:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); }
+        .limit-box {
+            background: var(--bg);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            padding: 10px;
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+            font-size: 0.82rem;
+        }
+        .limit-row { display: flex; justify-content: space-between; gap: 10px; }
+        .limit-row b { font-weight: 700; white-space: nowrap; }
+
+        .bubble-list {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+        .b-card {
+            background: var(--card);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            padding: 9px;
+            transition: border-color 0.15s ease, box-shadow 0.15s ease;
+        }
+        .b-card.active {
+            border-color: var(--accent);
+            box-shadow: 0 0 0 1px var(--accent);
+        }
+        .b-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 5px;
+            font-size: 0.78rem;
+            color: var(--muted);
+        }
+        .b-orig {
+            font-size: 0.8rem;
+            color: var(--ink);
+            background: var(--bg);
+            padding: 4px 7px;
+            border-radius: 5px;
+            margin-bottom: 6px;
+            word-break: break-word;
+        }
+        .b-card textarea {
+            width: 100%;
+            min-height: 50px;
+            resize: vertical;
+        }
+
+        .overlay-panel {
+            position: fixed; inset: 0; z-index: 60;
+            background: var(--scrim);
+            display: flex; align-items: flex-start; justify-content: center;
+            padding: 48px 14px 14px;
+        }
+        .overlay-card {
+            background: var(--panel);
+            border-radius: 14px; padding: 20px; width: 100%; max-width: 380px;
+            display: flex; flex-direction: column; gap: 9px;
+            box-shadow: 0 10px 30px var(--shadow-card);
+        }
+        .overlay-card h2 { font-size: 1.05rem; font-weight: 700; }
+        .overlay-card input { width: 100%; }
+        .overlay-card p { font-size: 0.85rem; color: var(--muted); }
+        .overlay-card select { width: 100%; }
+        .overlay-card label { font-size: 0.85rem; font-weight: 600; display: flex; flex-direction: column; gap: 4px; }
+        .kunci-item { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; }
+        .kunci-item .kunci-nama { font-weight: 700; font-size: 0.92rem; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+        .kunci-item .kunci-meta { font-size: 0.78rem; color: var(--muted); }
+        .kunci-item .btn-hapus { background: none; border: 1px solid var(--danger); color: var(--danger); border-radius: 8px; padding: 2px 10px; font-size: 0.78rem; cursor: pointer; flex: none; }
+        .kunci-mati { opacity: 0.55; }
+
+        @media (prefers-reduced-motion: reduce) {
+            * { transition: none; }
+        }
+    </style>
+</head>
+<body>
+
+    <div id="appView" style="display:flex; flex-direction:column; min-height:100vh;">
+        <div class="navbar">
+            <div class="brand">
+                <img class="brand-logo" src="logo.png" alt="">
+                <span>Bubble<em>TL</em></span>
+                <span class="badge">Web</span>
+            </div>
+            <div class="api-group">
+                <button class="btn-sec" onclick="bukaPanelKunci()">Kunci API</button>
+                <button class="btn-sec" id="langBtn" onclick="gantiBahasaUI()" title="Switch language / Ganti bahasa">EN</button>
+            </div>
+        </div>
+
+        <div class="toolbar">
+            <label class="file-btn" for="fileInput">Upload gambar / PDF (bisa banyak)</label>
+            <input type="file" id="fileInput" accept="image/*,.pdf" multiple>
+
+            <div class="page-nav" id="pageNav" style="display:none;">
+                <button class="btn-sec" onclick="changePage(-1)" aria-label="Halaman sebelumnya"><svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M15 5l-7 7 7 7" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+                <span id="pageIndicator">1 / 1</span>
+                <button class="btn-sec" onclick="changePage(1)" aria-label="Halaman berikutnya"><svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M9 5l7 7-7 7" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+            </div>
+
+            <select id="langSelect">
+                <option value="auto">Auto (JP / KR / EN)</option>
+                <option value="Japanese">Jepang (Manga)</option>
+                <option value="Korean">Korea (Manhwa)</option>
+                <option value="English">Inggris (Comic)</option>
+            </select>
+
+            <select id="targetSelect" title="Bahasa hasil terjemahan">
+                <option value="id">Hasil: Indonesia</option>
+                <option value="en">Hasil: English</option>
+            </select>
+
+            <select id="modelSelect" title="Pilih Model AI">
+                <option value="auto">Model: Auto (disarankan)</option>
+                <option value="gemini-3-flash-preview">Gemini 3 Flash</option>
+                <option value="gemini-3.8-flash">Gemini 3.8 Flash</option>
+            </select>
+
+            <button id="btnTranslate" onclick="translateCurrent()" disabled>Terjemahkan</button>
+            <button id="btnBatch" class="btn-acc" onclick="translateAll()" disabled>Semua halaman</button>
+            <button id="btnAddBox" class="btn-sec" onclick="addManualBubble()" disabled>Tambah kotak</button>
+            <button id="btnDownload" class="btn-ok" onclick="downloadCurrent()" disabled>Simpan</button>
+            <button id="btnPdf" class="btn-acc" onclick="downloadPdf()" disabled>Unduh PDF</button>
+
+            <span class="status-bar" id="statusText">Unggah halaman komik untuk memulai.</span>
+        </div>
+
+        <div class="main">
+            <div class="canvas-wrapper">
+                <div class="empty-state" id="emptyState">
+                    <h2>Belum ada halaman</h2>
+                    <p>Pilih satu atau beberapa halaman komik (JPG/PNG/WebP) atau satu file PDF, nanti tiap halaman PDF dibuka sebagai gambar. Anda bisa menggeser dan mengatur ukuran kotak teks langsung di atas gambar, lalu mengunduh hasilnya sebagai gambar atau satu PDF utuh.</p>
+                </div>
+                <canvas id="canvas" style="display:none;" aria-label="Halaman komik yang sedang diterjemahkan"></canvas>
+                <button id="btnResetZoom" class="btn-reset-zoom" style="display:none;" onclick="resetZoom()">Reset Zoom</button>
+            </div>
+
+            <div class="inspector">
+                <div>
+                    <div class="section-title">Pengaturan typesetting dan hapus</div>
+                    <div class="gaya-target" id="gayaTarget">Mengatur: Semua dialog</div>
+                    <button id="btnGayaReset" class="btn-sec" style="display:none; margin-bottom:8px;" onclick="resetGayaDialog()">Ikuti aturan umum</button>
+                    <div class="style-grid">
+                        <div class="control-item">
+                            <label>Font komik</label>
+                            <select id="fontFamily" onchange="ubahGaya('fontFamily')">
+                                <option value="'Comic Neue', sans-serif">Comic Neue (Standar)</option>
+                                <option value="'Patrick Hand', cursive">Patrick Hand (Santai)</option>
+                                <option value="'Bangers', cursive">Bangers (Teriakan/SFX)</option>
+                                <option value="Arial, sans-serif">Arial Bold (Clean)</option>
+                            </select>
+                        </div>
+                        <div class="control-item">
+                            <label>Perlebar area hapus</label>
+                            <input type="range" id="padRange" min="-5" max="25" value="5" oninput="ubahGaya('pad')">
+                        </div>
+                        <div class="control-item">
+                            <label>Skala ukuran huruf</label>
+                            <input type="range" id="fontScale" min="60" max="150" value="100" oninput="ubahGaya('fontScale')">
+                        </div>
+                        <div class="control-item">
+                            <label>Kehalusan pinggir</label>
+                            <input type="range" id="blurRange" min="0" max="12" value="3" oninput="ubahGaya('blur')">
+                        </div>
+                        <label class="checkbox-row">
+                            <input type="checkbox" id="useOutline" checked onchange="ubahGaya('outline')">
+                            Garis tepi teks (outline kontras)
+                        </label>
+                        <label class="checkbox-row">
+                            <input type="checkbox" id="showGuides" checked onchange="render()">
+                            Tampilkan garis bantu kotak edit
+                        </label>
+                    </div>
+                </div>
+
+                <div>
+                    <div class="section-title">Penghapus tulisan</div>
+                    <div class="style-grid">
+                        <div class="control-item">
+                            <label>Mode penghapus</label>
+                            <button id="btnModeHapus" class="btn-sec" onclick="alihModeHapus()">Penghapus: Mati</button>
+                        </div>
+                        <div class="control-item">
+                            <label>Ukuran kuas: <span id="ukuranKuasVal">30</span></label>
+                            <input type="range" id="ukuranKuas" min="6" max="100" value="30" oninput="ubahUkuranKuas(this.value)">
+                        </div>
+                        <div class="control-item" style="grid-column: span 2;">
+                            <button id="btnUrungHapus" class="btn-sec" onclick="urungkanHapusan()" disabled>Urungkan hapusan terakhir</button>
+                        </div>
+                    </div>
+                    <p class="gaya-target" style="margin-top:6px;">Nyalakan penghapus, lalu seret kuas di atas tulisan asli yang mau dihapus. Matikan lagi untuk menggeser kotak dialog seperti biasa.</p>
+                </div>
+
+                <div>
+                    <div class="section-title">
+                        <span>Pemakaian AI hari ini</span>
+                        <button class="btn-sec" style="padding:2px 10px; font-size:0.78rem;" onclick="muatPanelPemakaian()">Segarkan</button>
+                    </div>
+                    <div class="limit-box" id="panelLimitIsi"><p>Memuat…</p></div>
+                </div>
+
+                <div style="flex:1; display:flex; flex-direction:column;">
+                    <div class="section-title">
+                        <span>Dialog terdeteksi (<span id="bubbleCount">0</span>)</span>
+                    </div>
+                    <div class="bubble-list" id="bubbleList"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="keyPanel" class="overlay-panel" style="display:none;">
+        <div class="overlay-card">
+            <h2>Kunci API milikmu</h2>
+            <p>BubbleTL memakai kunci API milikmu sendiri. Kunci hanya tersimpan di browser ini dan hanya dikirim ke penyedia AI pilihanmu — BubbleTL tidak punya server dan tidak menerima kuncimu.</p>
+            <div id="daftarKunci" style="display:flex; flex-direction:column; gap:14px;"></div>
+            <h2 style="font-size:0.95rem;">Tambah kunci</h2>
+            <label>Penyedia
+                <select id="penyediaKunci">
+                    <option value="gemini">Gemini (Google AI Studio)</option>
+                    <option value="groq">Groq</option>
+                </select>
+            </label>
+            <label>Kunci API
+                <input type="password" id="nilaiKunci" placeholder="Tempel kunci API di sini" autocomplete="off">
+            </label>
+            <div class="auth-row">
+                <button onclick="tambahKunciDariForm()">Simpan kunci</button>
+                <button class="btn-sec" onclick="tutupPanelKunci()">Tutup</button>
+            </div>
+            <p>Belum punya kunci? Buat gratis: Gemini di <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a>, Groq di <a href="https://console.groq.com/keys" target="_blank" rel="noopener">Groq Console</a>. Maksimal 5 kunci per penyedia; kalau satu kunci kena batas harian, BubbleTL otomatis memakai kunci berikutnya.</p>
+        </div>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="app.js"></script>
+<div style="text-align:center;padding:16px 10px 22px;color:#8a8378;font-size:0.82rem;">BubbleTL — penerjemah manga &amp; komik AI yang berjalan 100% di browser dengan kunci API milikmu sendiri. Dibuat oleh <b>Riel Labs</b>.</div>
+<script>
+(function () {
+  var DICT = {
+    "Kunci API": "API Keys",
+    "Upload gambar / PDF (bisa banyak)": "Upload images / PDF (multiple allowed)",
+    "Auto (JP / KR / EN)": "Auto (JP / KR / EN)",
+    "Jepang (Manga)": "Japanese (Manga)",
+    "Korea (Manhwa)": "Korean (Manhwa)",
+    "Inggris (Comic)": "English (Comic)",
+    "Hasil: Indonesia": "Result: Indonesian",
+    "Hasil: English": "Result: English",
+    "Model: Auto (disarankan)": "Model: Auto (recommended)",
+    "Terjemahkan": "Translate",
+    "Semua halaman": "All pages",
+    "Tambah kotak": "Add box",
+    "Simpan": "Save",
+    "Unduh PDF": "Download PDF",
+    "Unggah halaman komik untuk memulai.": "Upload comic pages to get started.",
+    "Belum ada halaman": "No pages yet",
+    "Pilih satu atau beberapa halaman komik (JPG/PNG/WebP) atau satu file PDF, nanti tiap halaman PDF dibuka sebagai gambar. Anda bisa menggeser dan mengatur ukuran kotak teks langsung di atas gambar, lalu mengunduh hasilnya sebagai gambar atau satu PDF utuh.": "Pick one or more comic pages (JPG/PNG/WebP) or a single PDF file; each PDF page is opened as an image. You can drag and resize the text boxes right on the image, then download the result as images or one complete PDF.",
+    "Pengaturan typesetting dan hapus": "Typesetting & eraser settings",
+    "Mengatur: Semua dialog": "Editing: All dialogues",
+    "Ikuti aturan umum": "Follow the general rules",
+    "Font komik": "Comic font",
+    "Comic Neue (Standar)": "Comic Neue (Standard)",
+    "Patrick Hand (Santai)": "Patrick Hand (Relaxed)",
+    "Bangers (Teriakan/SFX)": "Bangers (Shouts/SFX)",
+    "Perlebar area hapus": "Erase area padding",
+    "Skala ukuran huruf": "Font size scale",
+    "Kehalusan pinggir": "Edge softness",
+    "Garis tepi teks (outline kontras)": "Text outline (contrast outline)",
+    "Tampilkan garis bantu kotak edit": "Show edit box guides",
+    "Penghapus tulisan": "Text eraser",
+    "Mode penghapus": "Eraser mode",
+    "Penghapus: Mati": "Eraser: Off",
+    "Penghapus: Nyala": "Eraser: On",
+    "Ukuran kuas:": "Brush size:",
+    "Urungkan hapusan terakhir": "Undo last erase",
+    "Nyalakan penghapus, lalu seret kuas di atas tulisan asli yang mau dihapus. Matikan lagi untuk menggeser kotak dialog seperti biasa.": "Turn the eraser on, then drag the brush over the original text you want to remove. Turn it off again to drag dialogue boxes as usual.",
+    "Pemakaian AI hari ini": "AI usage today",
+    "Segarkan": "Refresh",
+    "Memuat…": "Loading…",
+    "Dialog terdeteksi (": "Detected dialogues (",
+    "Hapus": "Delete",
+    "Kunci API milikmu": "Your API Keys",
+    "BubbleTL memakai kunci API milikmu sendiri. Kunci hanya tersimpan di browser ini dan hanya dikirim ke penyedia AI pilihanmu — BubbleTL tidak punya server dan tidak menerima kuncimu.": "BubbleTL uses your own API keys. Keys are stored only in this browser and are sent only to the AI provider you choose — BubbleTL has no server and never receives your keys.",
+    "Tambah kunci": "Add a key",
+    "Penyedia": "Provider",
+    "Tempel kunci API di sini": "Paste your API key here",
+    "Simpan kunci": "Save key",
+    "Tutup": "Close",
+    "Belum punya kunci? Buat gratis: Gemini di": "Don't have a key yet? Create one for free: Gemini at",
+    ", Groq di": ", Groq at",
+    ". Maksimal 5 kunci per penyedia; kalau satu kunci kena batas harian, BubbleTL otomatis memakai kunci berikutnya.": ". Maximum 5 keys per provider; when one key hits its daily limit, BubbleTL automatically uses the next one.",
+    "Belum ada kunci.": "No keys yet.",
+    "Catatan lokal di perangkat ini, terhitung sejak tengah malam. Sebagai patokan, jatah gratis Gemini kira-kira 20 permintaan per hari untuk tiap model pada tiap kunci; kalau satu kunci habis, BubbleTL otomatis mencoba kunci dan mesin berikutnya.": "A local note on this device, counted from midnight. As a guide, the free Gemini quota is roughly 20 requests per day for each model on each key; when one key runs out, BubbleTL automatically tries the next key and engine.",
+    "Memproses dengan AI...": "Processing with AI...",
+    "Kunci API tersimpan di browser ini.": "API key saved in this browser.",
+    "Tempel dulu kunci API-nya.": "Paste the API key first.",
+    "Kunci ini sudah tersimpan.": "This key is already saved.",
+    "Hapus kunci ini dari browser ini?": "Delete this key from this browser?",
+    "Belum ada kunci API. Tambahkan kunci Gemini (gratis dari Google AI Studio) lewat tombol \"Kunci API\" di atas.": "No API key yet. Add a Gemini key (free from Google AI Studio) via the \"API Keys\" button above.",
+    "Pustaka PDF belum termuat. Periksa koneksi internet lalu muat ulang halaman.": "The PDF library has not loaded. Check your internet connection and reload the page.",
+    "Pustaka pembuat PDF belum termuat. Periksa koneksi internet lalu muat ulang halaman.": "The PDF maker library has not loaded. Check your internet connection and reload the page.",
+    "Pilih Model AI": "Choose the AI model",
+    "Bahasa hasil terjemahan": "Translation result language",
+    "Halaman sebelumnya": "Previous page",
+    "Halaman berikutnya": "Next page",
+    "Halaman komik yang sedang diterjemahkan": "Comic page being translated",
+    "BubbleTL — penerjemah manga & komik AI yang berjalan 100% di browser dengan kunci API milikmu sendiri. Dibuat oleh": "BubbleTL — an AI manga & comic translator that runs 100% in your browser with your own API keys. Made by"
+  };
+  function pl(n, tunggal, jamak) { return n + " " + (String(n) === "1" ? tunggal : jamak); }
+  var PATTERNS = [
+    [/^Memuat (\d+) berkas\.\.\.$/, function (m) { return "Loading " + pl(m[1], "file", "files") + "..."; }],
+    [/^(\d+) halaman siap diterjemahkan\.$/, function (m) { return pl(m[1], "page", "pages") + " ready to translate."; }],
+    [/^Membuka PDF (.+): halaman (\d+) dari (\d+)\.\.\.$/, function (m) { return "Opening PDF " + m[1] + ": page " + m[2] + " of " + m[3] + "..."; }],
+    [/^PDF ini punya (\d+) halaman; yang dimuat (\d+) halaman pertama supaya HP tidak berat\.$/, function (m) { return "This PDF has " + m[1] + " pages; only the first " + m[2] + " pages were loaded to keep your phone light."; }],
+    [/^Menerjemahkan halaman (\d+)\.\.\.$/, function (m) { return "Translating page " + m[1] + "..."; }],
+    [/^Halaman (\d+) selesai \((\d+) dialog\)\.$/, function (m) { return "Page " + m[1] + " done (" + pl(m[2], "dialogue", "dialogues") + ")."; }],
+    [/^Memproses batch: halaman (\d+) dari (\d+)\.\.\.$/, function (m) { return "Batch processing: page " + m[1] + " of " + m[2] + "..."; }],
+    [/^Semua (\d+) halaman selesai diterjemahkan!$/, function (m) { return "All " + m[1] + " pages translated!"; }],
+    [/^Menyusun PDF: halaman (\d+) dari (\d+)\.\.\.$/, function (m) { return "Building PDF: page " + m[1] + " of " + m[2] + "..."; }],
+    [/^PDF tersimpan: (\d+) halaman\.$/, function (m) { return "PDF saved: " + pl(m[1], "page", "pages") + "."; }],
+    [/^Mengatur: Dialog #(\d+) saja$/, function (m) { return "Editing: Dialogue #" + m[1] + " only"; }],
+    [/^Maksimal (\d+) kunci untuk penyedia ini\.$/, function (m) { return "Maximum " + m[1] + " keys for this provider."; }],
+    [/^Kunci (\d+) dari (\d+)$/, function (m) { return "Key " + m[1] + " of " + m[2]; }],
+    [/^(Gemini \(Google AI Studio\)|Groq) — (\d+)\/(\d+) kunci$/, function (m) { return m[1] + " — " + m[2] + "/" + m[3] + " keys"; }],
+    [/^(Gemini|Groq) \((\d+) kunci\)$/, function (m) { return m[1] + " (" + m[2] + " keys)"; }],
+    [/^(\d+) permintaan$/, function (m) { return m[1] + " requests"; }],
+    [/^Dialog #(\d+)$/, function (m) { return "Dialogue #" + m[1]; }],
+    [/^Error: ([\s\S]+)$/, function (m) { return "Error: " + m[1]; }],
+    [/^Terhenti: ([\s\S]+)$/, function (m) { return "Stopped: " + m[1]; }],
+    [/^Gemini menolak lokasi koneksimu: ([\s\S]+)$/, function (m) { return "Gemini rejected your connection location: " + m[1]; }],
+    [/^Tidak bisa menghubungi server Google: ([\s\S]+)$/, function (m) { return "Could not reach Google's servers: " + m[1]; }],
+    [/^Tidak bisa menghubungi server Groq: ([\s\S]+)$/, function (m) { return "Could not reach Groq's servers: " + m[1]; }],
+    [/^Satu kunci Gemini ditolak \(tidak sah \/ tidak ada izin\): ([\s\S]+)$/, function (m) { return "One Gemini key was rejected (invalid / no permission): " + m[1]; }],
+    [/^Semua kunci dan mesin sudah dicoba\. Pesan terakhir: ([\s\S]+)$/, function (m) { return "All keys and engines have been tried. Last message: " + m[1]; }]
+  ];
+  var lang = "en";
+  try { lang = localStorage.getItem("bubbletl-lang") || "en"; } catch (e) {}
+  if (lang !== "id") lang = "en";
+  var originals = new Map();
+  var attrOriginals = new Map();
+  function tr(s) {
+    if (lang !== "en" || !s) return s;
+    var lead = s.match(/^\s*/)[0], trail = s.match(/\s*$/)[0];
+    var core = s.slice(lead.length, s.length - trail.length || undefined);
+    if (!core) return s;
+    if (Object.prototype.hasOwnProperty.call(DICT, core)) return lead + DICT[core] + trail;
+    for (var i = 0; i < PATTERNS.length; i++) {
+      var m = core.match(PATTERNS[i][0]);
+      if (m) return lead + PATTERNS[i][1](m) + trail;
+    }
+    return s;
+  }
+  window.trTeks = tr;
+  function excluded(node) {
+    var el = node.parentElement;
+    while (el) {
+      if (el.tagName === "TEXTAREA" || el.tagName === "CANVAS") return true;
+      if (el.classList && el.classList.contains("b-orig")) return true;
+      if (el.id === "langBtn") return true;
+      el = el.parentElement;
+    }
+    return false;
+  }
+  function translateTextNode(node) {
+    if (excluded(node)) return;
+    var v = node.nodeValue;
+    if (!v || !v.trim()) return;
+    if (!originals.has(node)) originals.set(node, v);
+    var t = tr(v);
+    if (t !== v) node.nodeValue = t;
+  }
+  function translateAttrs(root) {
+    var els = root.querySelectorAll ? root.querySelectorAll("[aria-label],[title],[placeholder]") : [];
+    els.forEach(function (el) {
+      ["aria-label", "title", "placeholder"].forEach(function (attr) {
+        var a = el.getAttribute(attr);
+        if (!a) return;
+        if (!attrOriginals.has(el)) attrOriginals.set(el, {});
+        var rec = attrOriginals.get(el);
+        if (!(attr in rec)) rec[attr] = a;
+        var t = tr(a);
+        if (t !== a) el.setAttribute(attr, t);
+      });
+    });
+  }
+  function translateTree(root) {
+    var w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: function (n) {
+      var p = n.parentElement;
+      if (!p) return NodeFilter.FILTER_REJECT;
+      var tag = p.tagName;
+      if (tag === "SCRIPT" || tag === "STYLE" || tag === "NOSCRIPT") return NodeFilter.FILTER_REJECT;
+      if (!n.nodeValue.trim()) return NodeFilter.FILTER_REJECT;
+      return NodeFilter.FILTER_ACCEPT;
+    }});
+    var nodes = [], n;
+    while ((n = w.nextNode())) nodes.push(n);
+    nodes.forEach(translateTextNode);
+    translateAttrs(root);
+  }
+  function restoreAll() {
+    originals.forEach(function (v, node) { if (node.nodeValue !== v) node.nodeValue = v; });
+    originals.clear();
+    attrOriginals.forEach(function (rec, el) {
+      Object.keys(rec).forEach(function (attr) { el.setAttribute(attr, rec[attr]); });
+    });
+    attrOriginals.clear();
+  }
+  var obs = new MutationObserver(function (muts) {
+    if (lang !== "en") return;
+    var targets = [];
+    muts.forEach(function (m) {
+      if (m.type === "characterData") targets.push(m.target);
+      if (m.addedNodes) m.addedNodes.forEach(function (n) {
+        if (n.nodeType === 3) targets.push(n);
+        else if (n.nodeType === 1) {
+          var w = document.createTreeWalker(n, NodeFilter.SHOW_TEXT);
+          var x; while ((x = w.nextNode())) targets.push(x);
+          translateAttrs(n);
+        }
+      });
+    });
+    if (!targets.length) return;
+    obs.disconnect();
+    targets.forEach(translateTextNode);
+    obs.observe(document.body, { childList: true, subtree: true, characterData: true });
+  });
+  function segarkanTombol() {
+    var btn = document.getElementById("langBtn");
+    if (btn) btn.textContent = lang === "en" ? "EN" : "ID";
+    document.documentElement.lang = lang === "en" ? "en" : "id";
+  }
+  function terapkan() {
+    segarkanTombol();
+    if (lang === "en") {
+      translateTree(document.body);
+      obs.observe(document.body, { childList: true, subtree: true, characterData: true });
+    } else {
+      obs.disconnect();
+      restoreAll();
+    }
+  }
+  window.gantiBahasaUI = function () {
+    lang = lang === "en" ? "id" : "en";
+    try { localStorage.setItem("bubbletl-lang", lang); } catch (e) {}
+    terapkan();
+  };
+  // Kotak dialog alert/confirm ikut diterjemahkan mengikuti bahasa tampilan.
+  var alertAsli = window.alert, confirmAsli = window.confirm;
+  window.alert = function (pesan) { alertAsli(tr(String(pesan))); };
+  window.confirm = function (pesan) { return confirmAsli(tr(String(pesan))); };
+  // Pulihkan pilihan bahasa tujuan dari kunjungan sebelumnya.
+  var targetEl = document.getElementById("targetSelect");
+  try {
+    var t = localStorage.getItem("bubbletl_target");
+    if (targetEl && (t === "id" || t === "en")) targetEl.value = t;
+  } catch (e) {}
+  terapkan();
+})();
+
+</script>
+</body>
+</html>
