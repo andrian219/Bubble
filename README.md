@@ -8,7 +8,7 @@ BubbleTL adalah alat penerjemah komik, manga, manhwa, dan webtoon dengan AI yang
 
 ## Cara kerja
 
-1. Buka situsnya, klik **Kunci API**, lalu tempel kunci API milikmu (maksimal 5 kunci per penyedia).
+1. Buka situsnya, klik **Kunci API**, lalu tambahkan kunci API milikmu: cukup tulis **nama bebas** dan **kuncinya** (maksimal 5 kunci seluruhnya, dari penyedia AI apa pun).
 2. Unggah halaman komik (gambar JPG/PNG/WebP, bisa banyak sekaligus) atau satu berkas PDF (maksimal 60 halaman).
 3. Pilih bahasa sumber dan bahasa hasil — **Indonesia atau Inggris** — lalu klik **Terjemahkan**.
 4. BubbleTL mendeteksi balon dialog, menerjemahkannya, dan menempatkan teks hasil langsung di atas gambar. Kotak dialog dapat digeser, diubah ukurannya, dan diatur gayanya satu per satu.
@@ -19,7 +19,7 @@ BubbleTL adalah alat penerjemah komik, manga, manhwa, dan webtoon dengan AI yang
 - **Gemini (utama):** buat kunci gratis di [Google AI Studio](https://aistudio.google.com/apikey) — tanpa kartu kredit. Jatah gratisnya kira-kira 20 permintaan per hari untuk tiap model; satu halaman komik adalah satu permintaan.
 - **Groq (cadangan):** buat kunci gratis di [Groq Console](https://console.groq.com/keys).
 
-Apabila satu kunci kena batas harian, BubbleTL otomatis mencoba kunci berikutnya, kemudian model berikutnya, kemudian mesin cadangan (Groq). Kunci tersimpan **hanya di browser perangkatmu** dan hanya dikirim ke penyedia AI yang bersangkutan.
+Penyedia dikenali otomatis dari bentuk kunci (kunci Gemini diawali `AIza`, kunci Groq diawali `gsk_`) atau dari nama yang kamu tulis — misalnya tulis "OpenRouter" pada nama kunci untuk kunci OpenRouter (model `openai/gpt-4o-mini`), atau "OpenAI" untuk kunci OpenAI (model `gpt-4o-mini`). Apabila satu kunci kena batas harian, BubbleTL otomatis mencoba kunci berikutnya mengikuti urutan daftar. Kunci tersimpan **hanya di browser perangkatmu** dan hanya dikirim ke penyedia AI yang bersangkutan.
 
 ## Fitur
 
