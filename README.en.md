@@ -8,7 +8,7 @@ BubbleTL is an AI translator for comics, manga, manhwa, and webtoons that runs *
 
 ## How it works
 
-1. Open the site, click **API Keys**, and paste your API keys (up to 5 keys per provider).
+1. Open the site, click **API Keys**, and add your API keys: just write **any name you like** and **the key** (up to 5 keys in total, from any AI provider).
 2. Upload comic pages (JPG/PNG/WebP images, many at once) or a single PDF file (up to 60 pages).
 3. Choose the source language and the result language — **Indonesian or English** — then click **Translate**.
 4. BubbleTL detects the speech bubbles, translates them, and letters the results right onto the image. Dialogue boxes can be dragged, resized, and styled one by one.
@@ -19,7 +19,7 @@ BubbleTL is an AI translator for comics, manga, manhwa, and webtoons that runs *
 - **Gemini (primary):** create a free key at [Google AI Studio](https://aistudio.google.com/apikey) — no credit card needed. The free quota is roughly 20 requests per day for each model; one comic page is one request.
 - **Groq (backup):** create a free key at [Groq Console](https://console.groq.com/keys).
 
-When one key hits its daily limit, BubbleTL automatically tries the next key, then the next model, then the backup engine (Groq). Keys are stored **only in your device's browser** and are sent only to the AI provider they belong to.
+The provider is recognized automatically from the key's shape (Gemini keys start with `AIza`, Groq keys with `gsk_`) or from the name you give it — for example, write "OpenRouter" in the key's name for an OpenRouter key (model `openai/gpt-4o-mini`), or "OpenAI" for an OpenAI key (model `gpt-4o-mini`). When one key hits its daily limit, BubbleTL automatically tries the next key in list order. Keys are stored **only in your device's browser** and are sent only to the AI provider they belong to.
 
 ## Features
 
