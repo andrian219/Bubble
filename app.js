@@ -19,243 +19,97 @@ let sedangMenghapus = false;
 let goresanAktif = null;
 let posisiKuas = null;
 
-// BubbleTL: tanpa server; panggilan AI langsung dari browser memakai kunci pengguna.
+// Akun lewat Worker bubble-api; panggilan AI langsung ke penyedia memakai kunci pengguna.
 
-// ===== Kunci API milik pengguna sendiri =====
-// BubbleTL tidak punya server dan tidak ada login. Setiap pengguna memakai
-// kunci API AI miliknya sendiri, dari penyedia apa pun: cukup tulis NAMA
-// (bebas) dan KUNCI-nya. Maksimal 5 kunci seluruhnya. Kunci hanya tersimpan
-// di browser ini (localStorage) dan hanya dikirim ke penyedia yang sesuai.
-// Penyedia dikenali otomatis dari bentuk kunci (Gemini diawali "AIza",
-// Groq diawali "gsk_") atau dari nama yang ditulis pengguna (mis. nama
-// mengandung "OpenRouter" atau "OpenAI").
-const MAKS_KUNCI = 5;
-const MODEL_GEMINI_AUTO = ["gemini-3.6-flash", "gemini-3-flash-preview", "gemini-3.8-flash"];
-const MODEL_GROQ = "qwen/qwen3.8-27b";
-const MODEL_OPENAI = "gpt-4o-mini";
-const MODEL_OPENROUTER = "openai/gpt-4o-mini";
-const jedaMs = (ms) => new Promise(r => setTimeout(r, ms));
+// ===== Akun pengguna (login + API key) =====
+const API_BASE = "https://bubble-api.riel.workers.dev";
+let bubbleToken = localStorage.getItem("bubble_token") || "";
 
-function daftarKunci() {
+function tampilkanGerbang() {
+    document.getElementById('authView').style.display = 'flex';
+    document.getElementById('appView').style.display = 'none';
+}
+function tampilkanAplikasi() {
+    document.getElementById('authView').style.display = 'none';
+    document.getElementById('appView').style.display = 'flex';
+}
+function bukaAuth() { tampilkanGerbang(); }
+function tutupAuth() { if (bubbleToken) tampilkanAplikasi(); }
+function tampilGalatAuth(pesan) {
+    const el = document.getElementById('authError');
+    el.textContent = pesan;
+    el.style.display = 'block';
+}
+
+async function muatAkun() {
+    const area = document.getElementById('accountArea');
+    if (!bubbleToken) { tampilkanGerbang(); return; }
     try {
-        const s = JSON.parse(localStorage.getItem('bubbletl_keys') || 'null');
-        if (Array.isArray(s)) return s.filter(e => e && e.kunci).slice(0, MAKS_KUNCI);
-        if (s && typeof s === 'object') {
-            // Migrasi format lama (per penyedia) ke format daftar nama+kunci.
-            const hasil = [];
-            (s.gemini || []).forEach((k, i) => hasil.push({ nama: 'Gemini ' + (i + 1), kunci: k }));
-            (s.groq || []).forEach((k, i) => hasil.push({ nama: 'Groq ' + (i + 1), kunci: k }));
-            const potong = hasil.slice(0, MAKS_KUNCI);
-            localStorage.setItem('bubbletl_keys', JSON.stringify(potong));
-            return potong;
+        const res = await fetch(`${API_BASE}/auth/me`, { headers: { 'Authorization': 'Bearer ' + bubbleToken } });
+        const me = await res.json();
+        if (!res.ok) throw new Error(me.error ? me.error.message : 'Sesi berakhir');
+        if (area) {
+            area.innerHTML = `<span class="email">${me.email}</span>
+            <button class="btn-sec" onclick="bukaPanelKunciSendiri()">Kunci API</button>
+            <button class="btn-sec" onclick="keluar()">Keluar</button>`;
         }
-    } catch (e) {}
-    return [];
+        tampilkanAplikasi();
+    } catch (e) {
+        bubbleToken = "";
+        localStorage.removeItem("bubble_token");
+        tampilkanGerbang();
+    }
 }
-function simpanKunci(daftar) { localStorage.setItem('bubbletl_keys', JSON.stringify(daftar.slice(0, MAKS_KUNCI))); }
-function samarkanKunci(k) { return k.length <= 10 ? '••••••' : k.slice(0, 6) + '••••' + k.slice(-4); }
 
-function deteksiPenyedia(e) {
-    const k = (e.kunci || '').trim();
-    const n = (e.nama || '').toLowerCase();
-    if (k.startsWith('AIza')) return 'gemini';
-    if (k.startsWith('gsk_')) return 'groq';
-    if (/openrouter/.test(n)) return 'openrouter';
-    if (/openai|gpt/.test(n)) return 'openai';
-    if (k.startsWith('sk-')) return 'openai';
-    if (/gemini|google/.test(n)) return 'gemini';
-    if (/groq/.test(n)) return 'groq';
-    return '';
+async function kirimAuth(jalur) {
+    const email = document.getElementById('authEmail').value.trim();
+    const password = document.getElementById('authPassword').value;
+    try {
+        const res = await fetch(`${API_BASE}${jalur}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ email, password })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error ? data.error.message : 'Gagal');
+        bubbleToken = data.token;
+        localStorage.setItem("bubble_token", bubbleToken);
+        tutupAuth();
+        await muatAkun();
+        setStatus(`Masuk sebagai ${data.email}. Silakan unggah halaman dan terjemahkan.`);
+    } catch (e) {
+        tampilGalatAuth(e.message);
+    }
 }
-const LABEL_PENYEDIA = { gemini: 'Gemini', groq: 'Groq', openai: 'OpenAI', openrouter: 'OpenRouter', '': 'tidak dikenali' };
+function kirimLogin() { kirimAuth('/auth/login'); }
+function kirimDaftar() { kirimAuth('/auth/register'); }
+
+async function keluar() {
+    try {
+        await fetch(`${API_BASE}/auth/logout`, { method: 'POST', headers: { 'Authorization': 'Bearer ' + bubbleToken } });
+    } catch (e) {}
+    bubbleToken = "";
+    localStorage.removeItem("bubble_token");
+    await muatAkun();
+    setStatus('Kamu sudah keluar.');
+}
 
 function escapeHtml(s) {
     return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
-
-// ===== Catatan pemakaian lokal (hanya di perangkat ini) =====
-function ambilPemakaian() {
-    const hari = new Date().toLocaleDateString('en-CA');
-    let p = null;
-    try { p = JSON.parse(localStorage.getItem('bubbletl_usage') || 'null'); } catch (e) {}
-    if (!p || p.tanggal !== hari || typeof p.per !== 'object' || !p.per) p = { tanggal: hari, per: {} };
-    return p;
+function formatTanggal(v) {
+    if (!v) return '-';
+    const t = typeof v === 'number' ? v : Date.parse(v);
+    if (!t || isNaN(t)) return '-';
+    return new Date(t).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' });
 }
-function catatPemakaian(nama) {
-    const p = ambilPemakaian();
-    p.per[nama] = (p.per[nama] || 0) + 1;
-    localStorage.setItem('bubbletl_usage', JSON.stringify(p));
-    muatPanelPemakaian();
-}
-function muatPanelPemakaian() {
-    const box = document.getElementById('panelLimitIsi');
-    if (!box) return;
-    const p = ambilPemakaian();
-    const daftar = daftarKunci();
-    if (!daftar.length) {
-        box.innerHTML = '<p>Belum ada kunci tersimpan. Tambahkan lewat tombol "Kunci API" di atas.</p>';
-        return;
-    }
-    box.innerHTML = daftar.map(e =>
-        `<div class="limit-row"><span>${escapeHtml(e.nama)}</span><b>${p.per[e.nama] || 0} permintaan</b></div>`
-    ).join('') + '<p style="color:var(--muted); font-size:0.75rem;">Catatan lokal di perangkat ini, terhitung sejak tengah malam. Sebagai patokan, jatah gratis Gemini kira-kira 20 permintaan per hari untuk tiap model pada tiap kunci; kalau satu kunci habis, BubbleTL otomatis mencoba kunci berikutnya.</p>';
-}
-
-// ===== Panel kunci API lokal =====
-function bukaPanelKunci() {
-    document.getElementById('keyPanel').style.display = 'flex';
-    muatDaftarKunci();
-}
-function tutupPanelKunci() { document.getElementById('keyPanel').style.display = 'none'; }
-function muatDaftarKunci() {
-    const box = document.getElementById('daftarKunci');
-    const daftar = daftarKunci();
-    if (!daftar.length) { box.innerHTML = '<p>Belum ada kunci.</p>'; return; }
-    box.innerHTML = `<p>${daftar.length} dari ${MAKS_KUNCI} kunci tersimpan</p>` + daftar.map((e, i) =>
-        `<div class="kunci-item"><div class="kunci-nama"><span>${escapeHtml(e.nama)}</span><button class="btn-hapus" onclick="hapusKunciLokal(${i})">Hapus</button></div><div class="kunci-meta">${escapeHtml(samarkanKunci(e.kunci))} · Terdeteksi: ${LABEL_PENYEDIA[deteksiPenyedia(e)]}</div></div>`
-    ).join('');
-}
-function tambahKunciDariForm() {
-    const inputNama = document.getElementById('namaKunci');
-    const input = document.getElementById('nilaiKunci');
-    const nilai = input.value.trim();
-    if (!nilai) { alert('Tempel dulu kunci API-nya.'); return; }
-    const daftar = daftarKunci();
-    if (daftar.some(e => e.kunci === nilai)) { alert('Kunci ini sudah tersimpan.'); return; }
-    if (daftar.length >= MAKS_KUNCI) { alert(`Maksimal ${MAKS_KUNCI} kunci seluruhnya.`); return; }
-    let nama = inputNama.value.trim();
-    if (!nama) {
-        const label = LABEL_PENYEDIA[deteksiPenyedia({ nama: '', kunci: nilai })];
-        nama = (label === 'tidak dikenali' ? 'Kunci' : label) + ' ' + (daftar.length + 1);
-    }
-    daftar.push({ nama, kunci: nilai });
-    simpanKunci(daftar);
-    inputNama.value = '';
-    input.value = '';
-    muatDaftarKunci();
-    muatPanelPemakaian();
-    setStatus('Kunci API tersimpan di browser ini.');
-}
-function hapusKunciLokal(idx) {
-    if (!confirm('Hapus kunci ini dari browser ini?')) return;
-    const daftar = daftarKunci();
-    daftar.splice(idx, 1);
-    simpanKunci(daftar);
-    muatDaftarKunci();
-    muatPanelPemakaian();
-}
-
-// ===== Mesin AI: panggilan langsung dari browser ke penyedia =====
-async function cobaGemini(kunci, model, contents, generationConfig) {
-    let res, data;
-    try {
-        res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(kunci)}`, {
-            method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ contents, generationConfig })
-        });
-        data = await res.json().catch(() => null);
-    } catch (e) {
-        return { ok: false, overload: true, status: 502, pesan: 'Tidak bisa menghubungi server Google: ' + e.message };
-    }
-    if (res.ok && data && !data.error) return { ok: true, data };
-    const pesan = (data && data.error && data.error.message) || `HTTP ${res.status}`;
-    if (/location is not supported/i.test(pesan)) return { ok: false, overload: true, lokasiDitolak: true, status: res.status, pesan: 'Gemini menolak lokasi koneksimu: ' + pesan };
-    if ((res.status === 400 && /api key not valid|API_KEY_INVALID/i.test(pesan)) || res.status === 401 || res.status === 403)
-        return { ok: false, overload: true, kunciMati: true, status: res.status, pesan: 'Satu kunci Gemini ditolak (tidak sah / tidak ada izin): ' + pesan };
-    if (res.status === 429 || res.status === 503 || res.status >= 500)
-        return { ok: false, overload: true, status: res.status, pesan };
-    return { ok: false, overload: false, status: res.status, pesan };
-}
-
-function geminiKeOpenAI(contents) {
-    const parts = (contents && contents[0] && contents[0].parts) || [];
-    const konten = [];
-    for (const p of parts) {
-        if (p.text) konten.push({ type: 'text', text: p.text });
-        else if (p.inline_data) konten.push({ type: 'image_url', image_url: { url: `data:${p.inline_data.mime_type};base64,${p.inline_data.data}` } });
-    }
-    return [{ role: 'user', content: konten }];
-}
-function bungkusGemini(teks) {
-    const bersih = (teks || '').trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '');
-    return { candidates: [{ content: { role: 'model', parts: [{ text: bersih }] } }] };
-}
-// Untuk penyedia bergaya OpenAI (Groq, OpenAI, OpenRouter).
-async function cobaKompatibel(kunci, url, model, contents, generationConfig, label) {
-    const payload = { model, messages: geminiKeOpenAI(contents), max_tokens: 4096 };
-    if (generationConfig && typeof generationConfig.temperature === 'number') payload.temperature = generationConfig.temperature;
-    let res, data;
-    try {
-        res = await fetch(url, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + kunci },
-            body: JSON.stringify(payload)
-        });
-        data = await res.json().catch(() => null);
-    } catch (e) {
-        return { ok: false, overload: true, status: 502, pesan: `Tidak bisa menghubungi server ${label}: ` + e.message };
-    }
-    if (res.ok && data && data.choices && data.choices[0] && data.choices[0].message)
-        return { ok: true, data: bungkusGemini(data.choices[0].message.content) };
-    const pesan = (data && data.error && (data.error.message || data.error)) || `HTTP ${res.status}`;
-    return { ok: false, overload: res.status === 429 || res.status === 503 || res.status >= 500 || res.status === 401 || res.status === 403, status: res.status, pesan: `${label}: ` + pesan };
-}
-
-// Rantai pemanggilan: kunci dicoba satu per satu mengikuti urutan daftar.
-// Kunci Gemini menjalankan rantai modelnya; kunci lain satu panggilan.
-// Mengembalikan data berbentuk respons Gemini, sama seperti versi server dulu.
-async function panggilAI(body) {
-    const { contents, generationConfig } = body;
-    const models = body.model && body.model !== 'auto' ? [body.model] : MODEL_GEMINI_AUTO;
-    const daftar = daftarKunci();
-    if (!daftar.length) {
-        bukaPanelKunci();
-        throw new Error('Belum ada kunci API. Tambahkan kunci API milikmu (dari penyedia AI apa pun) lewat tombol "Kunci API" di atas.');
-    }
-    let pesanTerakhir = '';
-    let adaDikenali = false;
-    let lokasiDitolak = false;
-    for (const e of daftar) {
-        const p = deteksiPenyedia(e);
-        if (!p) continue;
-        adaDikenali = true;
-        if (p === 'gemini') {
-            if (lokasiDitolak) continue;
-            let kunciMati = false;
-            for (const model of models) {
-                if (kunciMati || lokasiDitolak) break;
-                for (let coba = 1; coba <= 2; coba++) {
-                    const r = await cobaGemini(e.kunci, model, contents, generationConfig);
-                    if (r.ok) { catatPemakaian(e.nama); return r.data; }
-                    pesanTerakhir = r.pesan;
-                    if (r.lokasiDitolak) { lokasiDitolak = true; break; }
-                    if (r.kunciMati) { kunciMati = true; break; }
-                    if (!r.overload) throw new Error(r.pesan);
-                    if (coba < 2) await jedaMs(2500);
-                }
-            }
-        } else {
-            const r = p === 'groq'
-                ? await cobaKompatibel(e.kunci, 'https://api.groq.com/openai/v1/chat/completions', MODEL_GROQ, contents, generationConfig, 'Groq')
-                : p === 'openai'
-                ? await cobaKompatibel(e.kunci, 'https://api.openai.com/v1/chat/completions', MODEL_OPENAI, contents, generationConfig, 'OpenAI')
-                : await cobaKompatibel(e.kunci, 'https://openrouter.ai/api/v1/chat/completions', MODEL_OPENROUTER, contents, generationConfig, 'OpenRouter');
-            if (r.ok) { catatPemakaian(e.nama); return r.data; }
-            pesanTerakhir = r.pesan;
-            if (!r.overload) throw new Error(r.pesan);
-        }
-    }
-    if (!adaDikenali) throw new Error('Penyedia AI tidak dikenali dari nama atau bentuk kuncimu. Tulis nama penyedianya pada nama kunci (mis. Gemini, Groq, OpenAI, atau OpenRouter).');
-    throw new Error('Semua kunci sudah dicoba. Pesan terakhir: ' + (pesanTerakhir || 'tidak diketahui'));
-}
-
-muatPanelPemakaian();
+muatAkun();
 
 function setStatus(msg) {
     statusText.textContent = msg;
 }
 
-let namaDokumen = 'BubbleTL';
+let namaDokumen = 'Bubble';
 
 document.getElementById('fileInput').addEventListener('change', async (e) => {
     const files = Array.from(e.target.files);
@@ -263,7 +117,7 @@ document.getElementById('fileInput').addEventListener('change', async (e) => {
 
     setStatus(`Memuat ${files.length} berkas...`);
     pages = [];
-    namaDokumen = files[0].name.replace(/\.[^/.]+$/, "") || 'BubbleTL';
+    namaDokumen = files[0].name.replace(/\.[^/.]+$/, "") || 'Bubble';
 
     try {
         for (const file of files) {
@@ -365,7 +219,9 @@ function updateToolbarState() {
     document.getElementById('btnBatch').disabled = pages.length <= 1;
     document.getElementById('btnAddBox').disabled = !hasPage;
     document.getElementById('btnDownload').disabled = !hasPage;
+    document.getElementById('btnDownloadJpg').disabled = !hasPage;
     document.getElementById('btnPdf').disabled = !hasPage;
+    document.getElementById('btnHapusAi').disabled = !hasPage;
     if (hasPage) {
         document.getElementById('pageIndicator').textContent = `${currentIdx + 1} / ${pages.length}`;
     }
@@ -393,64 +249,56 @@ function loadPage(idx) {
     perbaruiTombolUrung();
 }
 
-const GAYA_ID = `TRANSLATION STYLE (mandatory):
+// Prompt terjemahan bersama: dipakai jalur server, batch, dan kunci sendiri
+// (isinya persis gaya bahasa yang disetujui Riel, sama seperti di APK).
+function bangunPrompt(lang) {
+    return `You are a professional manga/comic scanlation OCR and translator.
+Detect ALL speech bubbles, thought bubbles, narration boxes, and dialogue text on this page (Source language: ${lang}).
+ALSO detect free-floating text that is NOT inside any bubble: handwritten side notes, tilted or vertical writing, and text printed on objects in the scene (signs, books, phone screens, shirts, labels). Handwritten notes that carry meaning count as free text; pure sound-effect lettering (SFX) is still skipped.
+For each detected text:
+1. "box_2d": normalized [ymin, xmin, ymax, xmax] (0 to 1000) tightly enclosing the original text itself.
+2. "original": exact original text.
+3. "translated": the Indonesian translation, following the TRANSLATION STYLE below.
+4. "bg_color": hex color of the bubble background (e.g. "#FFFFFF" or "#000000"). For free text, use the dominant color of the artwork directly behind the text.
+5. "text_color": contrasting hex text color ("#000000" or "#FFFFFF").
+6. "type": "bubble" when the text sits inside a speech/thought bubble or a narration box; "free" when the text floats freely on the artwork.
+
+TRANSLATION STYLE (mandatory):
 - Write natural, casual everyday Indonesian, the way young Indonesians actually talk. Never stiff, formal, or textbook-like.
-- Always use "aku" and "kamu" for first and second person. Never "saya", "Anda", "gue", or "lu".
+- Always use "aku" and "kamu" for first and second person. Never "saya", "Anda", "gue", "lu", or "kau".
+- Match the register to the character: school kids and teenagers speak relaxed everyday talk; adults, teachers, or formal scenes may sound a bit more neutral and tidy, but still never textbook-stiff.
 - Prefer everyday words over formal ones: "kenapa" not "mengapa"; avoid "hendak" and stiff phrasing when a simpler everyday word works.
+- In relaxed dialogue, everyday spoken forms are welcome: "gak" or "nggak" instead of "tidak", "udah", "banget", "gimana", "bilang gitu", and colloquial "-in" verb endings ("bantuin", "lupain", "selesain") where they sound natural.
+- Never translate word for word. Rephrase into how Indonesians actually say it: never "Aku tidak pikir mereka akan melakukan itu"; write "Kurasa mereka nggak bakal gitu" instead.
+- Do not leave stray English words behind (no "typical", "simple", "please", "LOL") unless the word is an established term or a name.
+- Spelling must be clean: write "cewek" and "cowok" in full; the suffixes "-ku", "-mu", "-nya" always attach to the word (never "akses nya" or "PR ku"); "berisiko" not "beresiko"; never use "dimana" as a conjunction.
 - Preserve the original emotion, tone, jokes, and teasing exactly. If a line is playful, embarrassed, or angry, the translation must sound that way too.
 - Laughter is written "HAHAHA" or "HEH HEH", never "wkwk".
 - Keep Japanese honorifics and suffixes (-san, -kun, -chan, senpai, sensei) and all character names untranslated.
 - Keep lines short and punchy so they fit speech bubbles. Never drop meaning; rephrase more concisely instead.
-- Indonesian chat particles like "sih", "kok", "deh", "dong" may be used sparingly to make dialogue sound alive.
-- Sound effects (SFX lettering) are not translated.`;
-
-const GAYA_EN = `TRANSLATION STYLE (mandatory):
-- Write natural, casual everyday English, the way native speakers actually talk in comics. Never stiff, formal, or textbook-like.
-- Use contractions ("don't", "can't", "I'm") and plain everyday words whenever the original tone is casual.
-- Preserve the original emotion, tone, jokes, and teasing exactly. If a line is playful, embarrassed, or angry, the translation must sound that way too.
-- Laughter is written "HAHAHA" or "HEH HEH".
-- Keep Japanese honorifics and suffixes (-san, -kun, -chan, senpai, sensei) and all character names untranslated.
-- Keep lines short and punchy so they fit speech bubbles. Never drop meaning; rephrase more concisely instead.
-- Sound effects (SFX lettering) are not translated.`;
-
-async function processPageWithAI(pageObj) {
-    const lang = document.getElementById('langSelect').value;
-    const selectedModel = document.getElementById('modelSelect').value;
-    const targetEl = document.getElementById('targetSelect');
-    const target = targetEl ? targetEl.value : 'id';
-    try { localStorage.setItem('bubbletl_target', target); } catch (e) {}
-    const namaTarget = target === 'en' ? 'English' : 'Indonesian';
-    const gaya = target === 'en' ? GAYA_EN : GAYA_ID;
-    const prompt = `You are a professional manga/comic scanlation OCR and translator.
-Detect ALL speech bubbles, thought bubbles, narration boxes, and dialogue text on this page (Source language: ${lang}).
-For each bubble:
-1. "box_2d": normalized [ymin, xmin, ymax, xmax] (0 to 1000) tightly enclosing the original text inside the bubble.
-2. "original": exact original text.
-3. "translated": the ${namaTarget} translation, following the TRANSLATION STYLE below.
-4. "bg_color": hex color of the bubble background (e.g. "#FFFFFF" or "#000000").
-5. "text_color": contrasting hex text color ("#000000" or "#FFFFFF").
-
-${gaya}
+- Indonesian chat particles like "sih", "kok", "deh", "dong", "nih", "kan" may be used sparingly to make dialogue sound alive.
+- Sound effects (SFX lettering) are not translated.
 
 Return ONLY a valid JSON array.`;
+}
 
-    setStatus(`Memproses dengan AI...`);
-    const data = await panggilAI({
-        model: selectedModel,
-        contents: [{
-            parts: [
-                { text: prompt },
-                { inline_data: { mime_type: pageObj.mime, data: pageObj.base64 } }
-            ]
-        }],
-        generationConfig: {
-            response_mime_type: "application/json",
-            temperature: 0.5
-        }
-    });
 
-    const teksMentah = (data.candidates[0].content.parts || []).map(p => p.text || '').join('');
-    const parsed = JSON.parse(teksMentah);
+// Gambar yang dikirim ke AI diperkecil dulu (sisi terpanjang maks 1100 px,
+// JPEG 82) — sama seperti APK: hemat kuota unggah dan anti waktu habis.
+// Gambar asli di halaman tidak berubah; hanya salinan kirimnya yang kecil.
+function gambarKirimBase64(pageObj) {
+    const img = pageObj.img;
+    const skala = Math.min(1, 1100 / Math.max(img.width, img.height));
+    if (skala >= 1 && pageObj.mime === 'image/jpeg') return pageObj.base64;
+    const cv = document.createElement('canvas');
+    cv.width = Math.max(1, Math.round(img.width * skala));
+    cv.height = Math.max(1, Math.round(img.height * skala));
+    cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+    return cv.toDataURL('image/jpeg', 0.82).split(',')[1];
+}
+
+// Memetakan array hasil AI (format box_2d 0-1000) menjadi dialog halaman.
+function terapkanHasil(pageObj, parsed) {
     pageObj.bubbles = parsed.map(b => {
         const [ymin, xmin, ymax, xmax] = b.box_2d;
         return {
@@ -461,9 +309,152 @@ Return ONLY a valid JSON array.`;
             original: b.original || "",
             translated: b.translated || "",
             bg_color: b.bg_color || "#FFFFFF",
-            text_color: b.text_color || "#000000"
+            text_color: b.text_color || "#000000",
+            jenis: b.type === "free" ? "bebas" : "balon",
+            sudahHapus: false
         };
     });
+}
+
+// Mengurai teks jawaban AI (untuk panggilan langsung) menjadi array dialog.
+function uraiJawabanTeks(teks) {
+    const bersih = String(teks || '').trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '');
+    const arr = JSON.parse(bersih);
+    if (!Array.isArray(arr)) throw new Error('Jawaban AI tidak bisa dibaca.');
+    return arr;
+}
+
+// ===== Kunci API pengguna (maks 5, hanya tersimpan di peramban ini) =====
+// Kunci dicoba satu per satu langsung ke penyedianya; Bubble tidak
+// menyediakan kunci server.
+let kunciSendiri = [];
+try { kunciSendiri = JSON.parse(localStorage.getItem('bubble_kunci_sendiri') || '[]'); } catch (e) { kunciSendiri = []; }
+if (!Array.isArray(kunciSendiri)) kunciSendiri = [];
+
+function simpanKunciSendiriWeb() {
+    localStorage.setItem('bubble_kunci_sendiri', JSON.stringify(kunciSendiri));
+}
+
+function deteksiPenyedia(nama, kunci) {
+    const n = String(nama || '').toLowerCase();
+    const k = String(kunci || '');
+    if (k.startsWith('AIza')) return 'gemini';
+    if (k.startsWith('gsk_')) return 'groq';
+    if (n.includes('openrouter')) return 'openrouter';
+    if (n.includes('openai') || n.includes('gpt') || k.startsWith('sk-')) return 'openai';
+    if (n.includes('gemini') || n.includes('google')) return 'gemini';
+    if (n.includes('groq')) return 'groq';
+    return null;
+}
+
+function labelPenyedia(p) {
+    return { gemini: 'Gemini', groq: 'Groq', openai: 'OpenAI', openrouter: 'OpenRouter' }[p] || p;
+}
+
+async function panggilGeminiLangsung(prompt, b64, modelDipilih, kunci) {
+    const model = String(modelDipilih || '').startsWith('gemini') ? modelDipilih : 'gemini-3-flash-preview';
+    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': kunci },
+        body: JSON.stringify({
+            contents: [{ parts: [{ text: prompt }, { inline_data: { mime_type: 'image/jpeg', data: b64 } }] }],
+            generationConfig: { response_mime_type: 'application/json', temperature: 0.5 }
+        })
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok) throw new Error((data && data.error && data.error.message) || `Gemini menolak (${res.status})`);
+    return data.candidates[0].content.parts.map(p => p.text || '').join('');
+}
+
+async function panggilOpenAiCompat(prompt, b64, penyedia, kunci) {
+    const tujuan = {
+        groq: ['https://api.groq.com/openai/v1', 'qwen/qwen3.8-27b'],
+        openrouter: ['https://openrouter.ai/api/v1', 'openai/gpt-4o-mini'],
+        openai: ['https://api.openai.com/v1', 'gpt-4o-mini']
+    }[penyedia];
+    const res = await fetch(tujuan[0] + '/chat/completions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + kunci },
+        body: JSON.stringify({
+            model: tujuan[1],
+            messages: [{ role: 'user', content: [
+                { type: 'text', text: prompt + '\n\nReturn ONLY the JSON array, with no markdown fences and no other text.' },
+                { type: 'image_url', image_url: { url: 'data:image/jpeg;base64,' + b64 } }
+            ] }],
+            temperature: 0.5
+        })
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok) throw new Error((data && data.error && data.error.message) || `Penyedia menolak (${res.status})`);
+    return data.choices[0].message.content;
+}
+
+async function terjemahkanLangsung(pageObj, entri) {
+    const penyedia = deteksiPenyedia(entri.nama, entri.kunci);
+    if (!penyedia) throw new Error('Penyedia kunci tidak dikenal.');
+    const lang = document.getElementById('langSelect').value;
+    const model = document.getElementById('modelSelect').value;
+    const prompt = bangunPrompt(lang);
+    const b64 = gambarKirimBase64(pageObj);
+    const teks = penyedia === 'gemini'
+        ? await panggilGeminiLangsung(prompt, b64, model, entri.kunci)
+        : await panggilOpenAiCompat(prompt, b64, penyedia, entri.kunci);
+    terapkanHasil(pageObj, uraiJawabanTeks(teks));
+}
+
+function bukaPanelKunciSendiri() {
+    document.getElementById('ownKeyPanel').style.display = 'flex';
+    muatDaftarKunciSendiri();
+}
+
+function muatDaftarKunciSendiri() {
+    const box = document.getElementById('daftarKunciSendiri');
+    if (!kunciSendiri.length) {
+        box.innerHTML = '<p>Belum ada kunci sendiri. Tambahkan di bawah; kunci dipakai lebih dulu, server jadi cadangan.</p>';
+        return;
+    }
+    box.innerHTML = kunciSendiri.map((k, i) => {
+        const p = deteksiPenyedia(k.nama, k.kunci);
+        return `<div class="kunci-item">
+            <div class="kunci-nama"><span>${escapeHtml(k.nama)}</span><button class="btn-hapus" onclick="hapusKunciSendiri(${i})">Hapus</button></div>
+            <div class="kunci-meta">${p ? labelPenyedia(p) : 'Penyedia tidak dikenal'} · ${escapeHtml(String(k.kunci).slice(0, 6))}••••</div>
+        </div>`;
+    }).join('');
+}
+
+function tambahKunciSendiri() {
+    const namaEl = document.getElementById('namaKunciSendiri');
+    const nilaiEl = document.getElementById('nilaiKunciSendiri');
+    const nilai = nilaiEl.value.trim();
+    if (!nilai) { alert('Isi dulu kunci API-nya.'); return; }
+    if (kunciSendiri.length >= 5) { alert('Maksimal 5 kunci. Hapus satu dulu.'); return; }
+    const nama = namaEl.value.trim() || ('Kunci ' + (kunciSendiri.length + 1));
+    kunciSendiri.push({ nama, kunci: nilai });
+    simpanKunciSendiriWeb();
+    namaEl.value = '';
+    nilaiEl.value = '';
+    muatDaftarKunciSendiri();
+}
+
+function hapusKunciSendiri(i) {
+    if (!confirm('Hapus kunci sendiri ini dari peramban?')) return;
+    kunciSendiri.splice(i, 1);
+    simpanKunciSendiriWeb();
+    muatDaftarKunciSendiri();
+}
+
+async function processPageWithAI(pageObj) {
+    if (!bubbleToken) { bukaAuth(); throw new Error("Silakan masuk dulu untuk menerjemahkan."); }
+    if (!kunciSendiri.length) throw new Error("Bubble memakai kunci API milikmu. Tambahkan dulu lewat tombol Kunci API (maksimal 5 kunci).");
+    let galatTerakhir = null;
+    for (const entri of kunciSendiri) {
+        if (!deteksiPenyedia(entri.nama, entri.kunci)) continue;
+        try {
+            await terjemahkanLangsung(pageObj, entri);
+            return 'kunci "' + entri.nama + '"';
+        } catch (e) { galatTerakhir = e; }
+    }
+    throw new Error(galatTerakhir ? galatTerakhir.message : "Tidak ada kunci yang dikenal. Periksa nama dan jenis kuncimu.");
 }
 
 async function translateCurrent() {
@@ -473,12 +464,12 @@ async function translateCurrent() {
     setStatus(`Menerjemahkan halaman ${currentIdx + 1}...`);
 
     try {
-        await processPageWithAI(pages[currentIdx]);
+        const jalur = await processPageWithAI(pages[currentIdx]);
         renderSidebar();
         segarkanWarnaBubbles();
         render();
         segarkanKontrolGaya();
-        setStatus(`Halaman ${currentIdx + 1} selesai (${pages[currentIdx].bubbles.length} dialog).`);
+        setStatus(`Halaman ${currentIdx + 1} selesai (${pages[currentIdx].bubbles.length} dialog) — lewat ${jalur}.`);
     } catch (err) {
         alert(err.message);
         setStatus(`Error: ${err.message}`);
@@ -487,26 +478,108 @@ async function translateCurrent() {
     }
 }
 
-async function translateAll() {
+// ===== Terjemahkan Semua: pemilih halaman + kirim satu per satu + Berhenti =====
+// Halaman dipilih dulu lewat centang, lalu dikirim satu per satu memakai
+// kunci pengguna, dan bisa dihentikan di tengah jalan.
+let massalJalan = false;
+let berhentiDiminta = false;
+let ukuranBatch = parseInt(localStorage.getItem('bubble_ukuran_batch') || '2');
+if (![1, 2, 3, 4].includes(ukuranBatch)) ukuranBatch = 2;
+
+function klikBatch() {
+    if (massalJalan) {
+        berhentiDiminta = true;
+        setStatus('Berhenti diminta — menyelesaikan panggilan yang sedang berjalan dulu…');
+        return;
+    }
+    bukaPemilih();
+}
+
+function bukaPemilih() {
+    if (!pages.length) return;
+    const box = document.getElementById('pemilihDaftar');
+    box.innerHTML = pages.map((p, i) => `
+        <label class="pemilih-item">
+            <input type="checkbox" data-i="${i}" checked onchange="pemilihBerubah()">
+            <span>Halaman ${i + 1} — ${escapeHtml(p.name)}</span>
+        </label>`).join('');
+    segarkanChipUkuran();
+    pemilihBerubah();
+    document.getElementById('pickerPanel').style.display = 'flex';
+}
+
+function pemilihSemua(centang) {
+    document.querySelectorAll('#pemilihDaftar input[type="checkbox"]').forEach(c => { c.checked = centang; });
+    pemilihBerubah();
+}
+
+function pemilihBerubah() {
+    const n = document.querySelectorAll('#pemilihDaftar input[type="checkbox"]:checked').length;
+    const btn = document.getElementById('btnMulaiMassal');
+    btn.textContent = `Mulai Terjemahkan (${n})`;
+    btn.disabled = n === 0;
+}
+
+function segarkanChipUkuran() {
+    document.querySelectorAll('#chipUkuran .chip').forEach(c => {
+        c.classList.toggle('aktif', parseInt(c.dataset.u) === ukuranBatch);
+    });
+}
+
+function aturUkuranBatch(n) {
+    ukuranBatch = n;
+    localStorage.setItem('bubble_ukuran_batch', String(n));
+    segarkanChipUkuran();
+}
+
+async function mulaiMassal() {
+    const terpilih = Array.from(document.querySelectorAll('#pemilihDaftar input[type="checkbox"]:checked')).map(c => parseInt(c.dataset.i));
+    if (!terpilih.length) return;
+    document.getElementById('pickerPanel').style.display = 'none';
+    massalJalan = true;
+    berhentiDiminta = false;
     const btn = document.getElementById('btnBatch');
-    btn.disabled = true;
+    btn.disabled = false;
+    btn.textContent = 'Berhenti';
+    btn.style.background = 'var(--danger)';
+    btn.style.borderColor = 'var(--danger)';
+    const total = terpilih.length;
+    let selesai = 0;
     try {
-        for (let i = 0; i < pages.length; i++) {
-            setStatus(`Memproses batch: halaman ${i + 1} dari ${pages.length}...`);
-            await processPageWithAI(pages[i]);
-            if (i === currentIdx) {
-                renderSidebar();
-                segarkanWarnaBubbles();
-                render();
+        if (!kunciSendiri.length) {
+            alert('Bubble memakai kunci API milikmu. Tambahkan dulu lewat tombol Kunci API (maksimal 5 kunci).');
+            bukaPanelKunciSendiri();
+            massalJalan = false;
+            btn.textContent = 'Semua halaman';
+            btn.style.background = '';
+            btn.style.borderColor = '';
+            return;
+        }
+        if (kunciSendiri.length) {
+            for (const i of terpilih) {
+                if (berhentiDiminta) break;
+                setStatus(`Memproses: halaman ${i + 1} (${selesai + 1} dari ${total} pilihan)...`);
+                await processPageWithAI(pages[i]);
+                selesai++;
+                if (i === currentIdx) { renderSidebar(); segarkanWarnaBubbles(); render(); }
             }
         }
-        loadPage(currentIdx);
-        setStatus(`Semua ${pages.length} halaman selesai diterjemahkan!`);
+        if (berhentiDiminta) setStatus(`Dihentikan — ${selesai} dari ${total} halaman pilihan selesai.`);
+        else setStatus(`Semua ${total} halaman pilihan selesai diterjemahkan!`);
     } catch (err) {
-        alert(err.message);
-        setStatus(`Terhenti: ${err.message}`);
+        if (!kunciSendiri.length) {
+            setStatus(`Maaf, AI tidak merespons. ${selesai} dari ${total} halaman pilihan sudah selesai.`);
+        } else {
+            alert(err.message);
+            setStatus(`Terhenti: ${err.message}`);
+        }
     } finally {
-        btn.disabled = false;
+        massalJalan = false;
+        berhentiDiminta = false;
+        btn.textContent = 'Semua halaman';
+        btn.style.background = '';
+        btn.style.borderColor = '';
+        if (currentIdx >= 0) loadPage(currentIdx);
     }
 }
 
@@ -576,7 +649,8 @@ const gayaUmum = {
     pad: 5,
     fontScale: 100,
     blur: 3,
-    outline: true
+    outline: true,
+    angle: 0
 };
 
 function targetDialog() {
@@ -590,7 +664,8 @@ function ubahGaya(kunci) {
         pad: parseInt(document.getElementById('padRange').value) || 0,
         fontScale: parseInt(document.getElementById('fontScale').value) || 100,
         blur: parseInt(document.getElementById('blurRange').value) || 0,
-        outline: document.getElementById('useOutline').checked
+        outline: document.getElementById('useOutline').checked,
+        angle: parseInt(document.getElementById('angleRange').value) || 0
     }[kunci];
     const b = targetDialog();
     if (b) {
@@ -600,6 +675,7 @@ function ubahGaya(kunci) {
         gayaUmum[kunci] = nilai;
     }
     if (kunci === 'pad') segarkanWarnaBubbles();
+    if (kunci === 'angle') document.getElementById('angleVal').textContent = nilai + '°';
     perbaruiLabelGaya();
     render();
 }
@@ -613,6 +689,8 @@ function segarkanKontrolGaya() {
     document.getElementById('fontScale').value = ambil('fontScale');
     document.getElementById('blurRange').value = ambil('blur');
     document.getElementById('useOutline').checked = ambil('outline');
+    document.getElementById('angleRange').value = ambil('angle');
+    document.getElementById('angleVal').textContent = ambil('angle') + '°';
     perbaruiLabelGaya();
 }
 
@@ -687,13 +765,27 @@ function render(forExport = false) {
         // render tidak lagi memanggil getImageData sama sekali.
         const bgColor = b._warna || b.bg_color;
 
-        ctx.save();
-        if (bBlur > 0 && !dragAktif) ctx.filter = `blur(${bBlur}px)`;
-        ctx.fillStyle = bgColor;
-        ctx.beginPath();
-        ctx.ellipse(bx + bw / 2, by + bh / 2, bw / 2, bh / 2, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
+        // Miring: putar isian + teks mengelilingi pusat kotak dialog.
+        const bAngle = (g.angle !== undefined ? g.angle : gayaUmum.angle) || 0;
+        if (bAngle !== 0) {
+            ctx.save();
+            ctx.translate(bx + bw / 2, by + bh / 2);
+            ctx.rotate(bAngle * Math.PI / 180);
+            ctx.translate(-(bx + bw / 2), -(by + bh / 2));
+        }
+
+        // Teks bebas yang teks aslinya sudah dihapus Penghapus AI: gambar
+        // di bawahnya sudah bersih, jadi tidak perlu ditimpa isian elips.
+        const bebasTerhapus = b.jenis === 'bebas' && b.sudahHapus;
+        if (!bebasTerhapus) {
+            ctx.save();
+            if (bBlur > 0 && !dragAktif) ctx.filter = `blur(${bBlur}px)`;
+            ctx.fillStyle = bgColor;
+            ctx.beginPath();
+            ctx.ellipse(bx + bw / 2, by + bh / 2, bw / 2, bh / 2, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+        }
 
         const text = b.translated.toUpperCase();
         const isDarkBg = isColorDark(bgColor);
@@ -730,6 +822,8 @@ function render(forExport = false) {
             ctx.fillStyle = textColor;
             ctx.fillText(line, tx, ty);
         });
+
+        if (bAngle !== 0) ctx.restore();
 
         if (showGuides) {
             const isSel = idx === selectedBubbleIdx;
@@ -1069,7 +1163,7 @@ canvas.addEventListener('pointerleave', () => {
     if (posisiKuas) { posisiKuas = null; if (modeHapus) render(); }
 });
 
-// ===== Kendali penghapus + panel keterangan limit =====
+// ===== Kendali penghapus =====
 function alihModeHapus() {
     modeHapus = !modeHapus;
     const btn = document.getElementById('btnModeHapus');
@@ -1105,19 +1199,63 @@ function perbaruiTombolUrung() {
 }
 
 
-function downloadCurrent() {
+
+// ===== Unduh hasil: tingkat ukuran ditanyakan tepat sebelum mengunduh =====
+// Maksimal = kualitas tertinggi (JPG 0.95 / PDF memakai PNG tanpa susut).
+// Standar = perilaku biasa (JPG 0.92). Minimal = gambar diperkecil 0.6x
+// dan JPG 0.7, berkas jauh lebih kecil. PNG selalu tanpa susut.
+let formatUnduhMenunggu = null;
+function mintaUnduh(format) {
+    if (format === 'pdf' ? !pages.length : currentIdx < 0) return;
+    formatUnduhMenunggu = format;
+    document.getElementById('unduhPanel').style.display = 'flex';
+}
+function batalUnduh() {
+    formatUnduhMenunggu = null;
+    document.getElementById('unduhPanel').style.display = 'none';
+}
+function jalankanUnduh(tingkat) {
+    const format = formatUnduhMenunggu;
+    batalUnduh();
+    if (format === 'png') downloadCurrent(tingkat);
+    else if (format === 'jpg') downloadJpg(tingkat);
+    else if (format === 'pdf') downloadPdf(tingkat);
+}
+function kanvasPadaTingkat(tingkat) {
+    if (tingkat !== 'minimal') return canvas;
+    const kecil = document.createElement('canvas');
+    kecil.width = Math.max(1, Math.round(canvas.width * 0.6));
+    kecil.height = Math.max(1, Math.round(canvas.height * 0.6));
+    kecil.getContext('2d').drawImage(canvas, 0, 0, kecil.width, kecil.height);
+    return kecil;
+}
+
+function downloadCurrent(tingkat) {
     if (currentIdx < 0) return;
     render(true);
     const link = document.createElement('a');
     const cleanName = pages[currentIdx].name.replace(/\.[^/.]+$/, "");
-    link.download = `${cleanName}_BubbleTL.png`;
-    link.href = canvas.toDataURL('image/png');
+    link.download = `${cleanName}_Bubble.png`;
+    link.href = kanvasPadaTingkat(tingkat).toDataURL('image/png');
+    link.click();
+    render(false);
+}
+
+// ===== Unduh JPG: halaman aktif sebagai satu berkas JPG =====
+function downloadJpg(tingkat) {
+    if (currentIdx < 0) return;
+    render(true);
+    const link = document.createElement('a');
+    const cleanName = pages[currentIdx].name.replace(/\.[^/.]+$/, "");
+    link.download = `${cleanName}_Bubble.jpg`;
+    const kualitas = tingkat === 'maksimal' ? 0.95 : (tingkat === 'minimal' ? 0.7 : 0.92);
+    link.href = kanvasPadaTingkat(tingkat).toDataURL('image/jpeg', kualitas);
     link.click();
     render(false);
 }
 
 // ===== Unduh PDF: semua halaman hasil edit disusun jadi satu PDF =====
-async function downloadPdf() {
+async function downloadPdf(tingkat) {
     if (!pages.length) return;
     if (!window.jspdf) { alert('Pustaka pembuat PDF belum termuat. Periksa koneksi internet lalu muat ulang halaman.'); return; }
     const btn = document.getElementById('btnPdf');
@@ -1133,7 +1271,8 @@ async function downloadPdf() {
             canvas.width = pages[i].img.width;
             canvas.height = pages[i].img.height;
             render(true);
-            const dataUrl = canvas.toDataURL('image/jpeg', 0.92);
+            const sumber = kanvasPadaTingkat(tingkat);
+            const dataUrl = tingkat === 'maksimal' ? sumber.toDataURL('image/png') : sumber.toDataURL('image/jpeg', tingkat === 'minimal' ? 0.7 : 0.92);
             const wmm = pages[i].img.width * 25.4 / 150;
             const hmm = pages[i].img.height * 25.4 / 150;
             const orient = wmm > hmm ? 'landscape' : 'portrait';
@@ -1142,10 +1281,10 @@ async function downloadPdf() {
             } else {
                 pdf.addPage([wmm, hmm], orient);
             }
-            pdf.addImage(dataUrl, 'JPEG', 0, 0, wmm, hmm);
+            pdf.addImage(dataUrl, tingkat === 'maksimal' ? 'PNG' : 'JPEG', 0, 0, wmm, hmm);
             await new Promise(r => setTimeout(r, 10));
         }
-        pdf.save(`${namaDokumen}_BubbleTL.pdf`);
+        pdf.save(`${namaDokumen}_Bubble.pdf`);
         setStatus(`PDF tersimpan: ${pages.length} halaman.`);
     } catch (err) {
         alert(err.message);
@@ -1155,3 +1294,319 @@ async function downloadPdf() {
         btn.disabled = false;
     }
 }
+
+// ===== Penghapus AI (LaMa, jalan di browser; model Ringan / Besar) =====
+// Menghapus teks asli yang menempel di gambar (tulisan tangan, teks miring,
+// tulisan di benda) memakai model LaMa Ringan yang berjalan langsung di
+// browser pengguna (ONNX Runtime Web). Model diunduh SEKALI dari
+// model-penghapus.pages.dev (37 MB, diperiksa hash-nya), lalu disimpan di
+// penyimpanan browser (Cache Storage) supaya kunjungan berikutnya langsung
+// siap. Tanpa model pun semua fitur lain bekerja seperti biasa.
+const PENGHAPUS_BASIS = 'https://model-penghapus.pages.dev';
+// Dua model seperti di APK. Model TIDAK wajib diunduh: ia baru diunduh
+// sekali saat penghapus pertama kali dipakai, lalu disimpan di peramban.
+// Selama saklarnya mati, penghapus tidak mengunduh dan tidak memakai apa pun.
+const MODEL_PENGHAPUS = {
+    ringan: {
+        potongan: ['ringan-00', 'ringan-01'],
+        ukuran: 36931151,
+        sha256: '4e3b78a253eb4abf21896811c928ffa91214b916e5d6ced24cecdd7999b4aaa1',
+        cache: 'penghapus-lama-ringan-v1',
+        label: 'Ringan (±37 MB)'
+    },
+    besar: {
+        potongan: ['besar-00', 'besar-01', 'besar-02', 'besar-03', 'besar-04', 'besar-05', 'besar-06', 'besar-07', 'besar-08', 'besar-09'],
+        ukuran: 208044816,
+        sha256: '1faef5301d78db7dda502fe59966957ec4b79dd64e16f03ed96913c7a4eb68d6',
+        cache: 'penghapus-lama-besar-v1',
+        label: 'Besar (±208 MB)'
+    }
+};
+let modelPenghapus = localStorage.getItem('bubble_model_penghapus') === 'besar' ? 'besar' : 'ringan';
+let penghapusAktif = localStorage.getItem('bubble_penghapus_aktif') !== '0';
+const sesiPerModel = {};
+
+function segarkanTombolPenghapus() {
+    const b = document.getElementById('btnPenghapusAktif');
+    if (b) b.textContent = penghapusAktif ? 'Penghapus AI: Nyala' : 'Penghapus AI: Mati';
+    const sel = document.getElementById('penghapusModel');
+    if (sel) sel.value = modelPenghapus;
+}
+
+function alihPenghapusAktif() {
+    penghapusAktif = !penghapusAktif;
+    localStorage.setItem('bubble_penghapus_aktif', penghapusAktif ? '1' : '0');
+    segarkanTombolPenghapus();
+    setStatus(penghapusAktif
+        ? 'Penghapus AI dinyalakan.'
+        : 'Penghapus AI dimatikan. Modelnya tidak akan diunduh atau dipakai selama mati.');
+}
+
+function ubahModelPenghapus(v) {
+    modelPenghapus = v === 'besar' ? 'besar' : 'ringan';
+    localStorage.setItem('bubble_model_penghapus', modelPenghapus);
+    setStatus('Model penghapus: ' + MODEL_PENGHAPUS[modelPenghapus].label + '. Model diunduh sekali saja saat pertama kali dipakai.');
+}
+const ORT_CDN = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.0/dist/';
+
+let sesiPenghapus = null;
+let sedangHapusAi = false;
+
+function muatSkripOrt() {
+    if (window.ort) return Promise.resolve();
+    return new Promise((res, rej) => {
+        const s = document.createElement('script');
+        s.src = ORT_CDN + 'ort.min.js';
+        s.onload = () => {
+            ort.env.wasm.wasmPaths = ORT_CDN;
+            res();
+        };
+        s.onerror = () => rej(new Error('Pustaka mesin AI gagal dimuat. Periksa koneksi internet.'));
+        document.head.appendChild(s);
+    });
+}
+
+async function ambilBerkasModel(kunciModel) {
+    const info = MODEL_PENGHAPUS[kunciModel];
+    // Coba dari penyimpanan browser dulu (sudah pernah diunduh).
+    try {
+        const cache = await caches.open(info.cache);
+        const cocok = await cache.match('model');
+        if (cocok) {
+            const buf = await cocok.arrayBuffer();
+            if (buf.byteLength === info.ukuran) return new Uint8Array(buf);
+        }
+    } catch (e) {}
+    // Unduh potongan demi potongan sambil melaporkan kemajuan.
+    const potongan = [];
+    let total = 0;
+    for (const nama of info.potongan) {
+        const res = await fetch(PENGHAPUS_BASIS + '/' + nama);
+        if (!res.ok) throw new Error('Gagal mengunduh model (' + res.status + '). Periksa internet lalu coba lagi.');
+        const buf = await res.arrayBuffer();
+        potongan.push(new Uint8Array(buf));
+        total += buf.byteLength;
+        setStatus(`Mengunduh model penghapus ${kunciModel}... ${Math.round(total / 1048576)} dari ${Math.round(info.ukuran / 1048576)} MB (sekali saja)`);
+    }
+    const gabung = new Uint8Array(total);
+    let off = 0;
+    for (const p of potongan) { gabung.set(p, off); off += p.length; }
+    const hashBuf = await crypto.subtle.digest('SHA-256', gabung);
+    const hash = [...new Uint8Array(hashBuf)].map(b => b.toString(16).padStart(2, '0')).join('');
+    if (total !== info.ukuran || hash !== info.sha256) {
+        throw new Error('Berkas model tidak utuh. Silakan coba lagi.');
+    }
+    try {
+        const cache = await caches.open(info.cache);
+        await cache.put('model', new Response(gabung, { headers: { 'Content-Type': 'application/octet-stream' } }));
+    } catch (e) {}
+    return gabung;
+}
+
+async function siapkanPenghapus() {
+    if (sesiPerModel[modelPenghapus]) { sesiPenghapus = sesiPerModel[modelPenghapus]; return; }
+    await muatSkripOrt();
+    const berkas = await ambilBerkasModel(modelPenghapus);
+    setStatus('Menyiapkan penghapus AI...');
+    sesiPerModel[modelPenghapus] = await ort.InferenceSession.create(berkas, { executionProviders: ['wasm'] });
+    sesiPenghapus = sesiPerModel[modelPenghapus];
+}
+
+// Menghapus teks di dalam box (koordinat piksel gambar asli) dari kanvas
+// sumber. Resepnya sama dengan versi APK: potong daerah + tepian, topeng
+// dari piksel huruf, model menggambar ulang, tempel balik daerah bertopeng.
+async function hapusTeksAi(sumber, box) {
+    const W = sumber.width, H = sumber.height;
+    const tepi = Math.max(28, Math.round(0.45 * Math.max(box.w, box.h)));
+    const cx0 = Math.max(0, Math.floor(box.x - tepi)), cy0 = Math.max(0, Math.floor(box.y - tepi));
+    const cx1 = Math.min(W, Math.ceil(box.x + box.w + tepi)), cy1 = Math.min(H, Math.ceil(box.y + box.h + tepi));
+    const cw = cx1 - cx0, ch = cy1 - cy0;
+    const crop = document.createElement('canvas'); crop.width = cw; crop.height = ch;
+    const cctx = crop.getContext('2d', { willReadFrequently: true });
+    cctx.drawImage(sumber, cx0, cy0, cw, ch, 0, 0, cw, ch);
+    const imgData = cctx.getImageData(0, 0, cw, ch);
+    const px = imgData.data;
+
+    let mask = new Uint8Array(cw * ch);
+    const kx = Math.round(box.x - cx0), ky = Math.round(box.y - cy0);
+    const kw = Math.round(box.w), kh = Math.round(box.h);
+    let gelap = 0, totalLum = 0;
+    for (let j = 0; j < kh; j++) for (let i = 0; i < kw; i++) {
+        const p = ((ky + j) * cw + (kx + i)) * 4;
+        const lum = (px[p] * 299 + px[p + 1] * 587 + px[p + 2] * 114) / 1000;
+        totalLum += lum; if (lum < 205) gelap++;
+    }
+    const rata = totalLum / (kw * kh);
+    const hurufTerang = gelap < kw * kh * 0.02 && rata < 110;
+    for (let j = 0; j < kh; j++) for (let i = 0; i < kw; i++) {
+        const p = ((ky + j) * cw + (kx + i)) * 4;
+        const lum = (px[p] * 299 + px[p + 1] * 587 + px[p + 2] * 114) / 1000;
+        if (hurufTerang ? lum > 150 : lum < 205) mask[(ky + j) * cw + (kx + i)] = 1;
+    }
+    // Pilah bentuk huruf saja: buang gumpalan terlalu kecil (titik pola)
+    // dan gumpalan raksasa (gambar latar), supaya yang terhapus hanya
+    // hurufnya — gambar di luar huruf tidak disentuh sama sekali. Bila
+    // pilahan kosong (mis. satu huruf raksasa), topeng awal dipakai lagi.
+    {
+        const luasKotak = kw * kh;
+        const skalaHalaman = sumber.width / 900;
+        const minLuas = Math.max(12, Math.round(25 * skalaHalaman * skalaHalaman));
+        const maksLuas = luasKotak * 0.45;
+        const label = new Int32Array(cw * ch).fill(-1);
+        const hasil = new Uint8Array(cw * ch);
+        const tumpukan = [];
+        let nomor = 0;
+        let terpakai = 0;
+        for (let s = 0; s < cw * ch; s++) {
+            if (!mask[s] || label[s] >= 0) continue;
+            const anggota = [];
+            tumpukan.length = 0;
+            tumpukan.push(s);
+            label[s] = nomor;
+            while (tumpukan.length) {
+                const p = tumpukan.pop();
+                anggota.push(p);
+                const px2 = p % cw, py2 = (p / cw) | 0;
+                for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+                    if (dj === 0 && di === 0) continue;
+                    const jj = py2 + dj, ii = px2 + di;
+                    if (jj < 0 || jj >= ch || ii < 0 || ii >= cw) continue;
+                    const q = jj * cw + ii;
+                    if (mask[q] && label[q] < 0) { label[q] = nomor; tumpukan.push(q); }
+                }
+            }
+            if (anggota.length >= minLuas && anggota.length <= maksLuas) {
+                for (const p of anggota) hasil[p] = 1;
+                terpakai += anggota.length;
+            }
+            nomor++;
+        }
+        if (terpakai >= luasKotak * 0.01) mask = hasil;
+    }
+    for (let t = 0; t < 2; t++) {
+        const baru = new Uint8Array(mask);
+        for (let j = 0; j < ch; j++) for (let i = 0; i < cw; i++) {
+            if (mask[j * cw + i]) continue;
+            let kena = false;
+            for (let dj = -1; dj <= 1 && !kena; dj++) for (let di = -1; di <= 1; di++) {
+                const jj = j + dj, ii = i + di;
+                if (jj >= 0 && jj < ch && ii >= 0 && ii < cw && mask[jj * cw + ii]) { kena = true; break; }
+            }
+            if (kena) baru[j * cw + i] = 1;
+        }
+        mask = baru;
+    }
+
+    const c512 = document.createElement('canvas'); c512.width = c512.height = 512;
+    const x512 = c512.getContext('2d', { willReadFrequently: true });
+    x512.drawImage(crop, 0, 0, 512, 512);
+    const d512 = x512.getImageData(0, 0, 512, 512).data;
+    const imgArr = new Float32Array(3 * 512 * 512);
+    for (let i = 0; i < 512 * 512; i++) {
+        imgArr[i] = d512[i * 4] / 255;
+        imgArr[512 * 512 + i] = d512[i * 4 + 1] / 255;
+        imgArr[2 * 512 * 512 + i] = d512[i * 4 + 2] / 255;
+    }
+    const mCanvas = document.createElement('canvas'); mCanvas.width = cw; mCanvas.height = ch;
+    const mctx = mCanvas.getContext('2d', { willReadFrequently: true });
+    const mImg = mctx.createImageData(cw, ch);
+    for (let i = 0; i < cw * ch; i++) {
+        const v = mask[i] ? 255 : 0;
+        mImg.data[i * 4] = v; mImg.data[i * 4 + 1] = v; mImg.data[i * 4 + 2] = v; mImg.data[i * 4 + 3] = 255;
+    }
+    mctx.putImageData(mImg, 0, 0);
+    const m512 = document.createElement('canvas'); m512.width = m512.height = 512;
+    const mx = m512.getContext('2d', { willReadFrequently: true });
+    mx.imageSmoothingEnabled = false;
+    mx.drawImage(mCanvas, 0, 0, 512, 512);
+    const dm = mx.getImageData(0, 0, 512, 512).data;
+    const maskArr = new Float32Array(512 * 512);
+    for (let i = 0; i < 512 * 512; i++) maskArr[i] = dm[i * 4] > 127 ? 1 : 0;
+
+    const hasil = await sesiPenghapus.run({
+        image: new ort.Tensor('float32', imgArr, [1, 3, 512, 512]),
+        mask: new ort.Tensor('float32', maskArr, [1, 1, 512, 512])
+    });
+    const out = hasil[Object.keys(hasil)[0]].data;
+
+    const oCanvas = document.createElement('canvas'); oCanvas.width = oCanvas.height = 512;
+    const octx = oCanvas.getContext('2d', { willReadFrequently: true });
+    const oImg = octx.createImageData(512, 512);
+    for (let i = 0; i < 512 * 512; i++) {
+        oImg.data[i * 4] = Math.max(0, Math.min(255, Math.round(out[i])));
+        oImg.data[i * 4 + 1] = Math.max(0, Math.min(255, Math.round(out[512 * 512 + i])));
+        oImg.data[i * 4 + 2] = Math.max(0, Math.min(255, Math.round(out[2 * 512 * 512 + i])));
+        oImg.data[i * 4 + 3] = 255;
+    }
+    octx.putImageData(oImg, 0, 0);
+    const rCanvas = document.createElement('canvas'); rCanvas.width = cw; rCanvas.height = ch;
+    const rctx = rCanvas.getContext('2d', { willReadFrequently: true });
+    rctx.drawImage(oCanvas, 0, 0, cw, ch);
+    const resData = rctx.getImageData(0, 0, cw, ch).data;
+
+    const aCanvas = document.createElement('canvas'); aCanvas.width = cw; aCanvas.height = ch;
+    const actx = aCanvas.getContext('2d', { willReadFrequently: true });
+    actx.filter = 'blur(2px)';
+    actx.drawImage(mCanvas, 0, 0);
+    actx.filter = 'none';
+    const aData = actx.getImageData(0, 0, cw, ch).data;
+
+    const outData = cctx.createImageData(cw, ch);
+    for (let i = 0; i < cw * ch; i++) {
+        const a = aData[i * 4] / 255;
+        outData.data[i * 4] = px[i * 4] * (1 - a) + resData[i * 4] * a;
+        outData.data[i * 4 + 1] = px[i * 4 + 1] * (1 - a) + resData[i * 4 + 1] * a;
+        outData.data[i * 4 + 2] = px[i * 4 + 2] * (1 - a) + resData[i * 4 + 2] * a;
+        outData.data[i * 4 + 3] = 255;
+    }
+    cctx.putImageData(outData, 0, 0);
+    sumber.getContext('2d').drawImage(crop, cx0, cy0);
+}
+
+async function jalankanPenghapusAi() {
+    if (currentIdx < 0 || sedangHapusAi) return;
+    if (!penghapusAktif) {
+        alert('Penghapus mati. Nyalakan dulu lewat tombol "Penghapus AI: Mati" di panel Penghapus tulisan.');
+        setStatus('Penghapus AI sedang mati.');
+        return;
+    }
+    const page = pages[currentIdx];
+    const idx = selectedBubbleIdx;
+    if (idx < 0 || !page.bubbles[idx]) {
+        setStatus('Pilih dulu dialog atau teks bebas yang mau dihapus teks aslinya.');
+        return;
+    }
+    const b = page.bubbles[idx];
+    const btn = document.getElementById('btnHapusAi');
+    sedangHapusAi = true;
+    btn.disabled = true;
+    btn.textContent = 'Menghapus...';
+    try {
+        await siapkanPenghapus();
+        setStatus(`Menghapus teks asli dialog #${idx + 1} dengan AI... (bisa belasan detik, sabar ya)`);
+        const kerja = document.createElement('canvas');
+        kerja.width = page.img.width;
+        kerja.height = page.img.height;
+        kerja.getContext('2d').drawImage(page.img, 0, 0);
+        await hapusTeksAi(kerja, { x: b.x, y: b.y, w: b.w, h: b.h });
+        const dataUrl = kerja.toDataURL('image/png');
+        page.img = await loadImage(dataUrl);
+        page.base64 = dataUrl.split(',')[1];
+        page.mime = 'image/png';
+        b.sudahHapus = true;
+        segarkanWarnaBubbles();
+        render();
+        setStatus(`Teks asli dialog #${idx + 1} terhapus. Tinggal terjemahannya di gambar yang bersih.`);
+    } catch (e) {
+        alert('Penghapus AI gagal: ' + e.message);
+        setStatus('Penghapus AI gagal: ' + e.message);
+    } finally {
+        sedangHapusAi = false;
+        btn.disabled = false;
+        btn.textContent = 'Penghapus AI';
+    }
+}
+
+// Samakan tampilan saklar + pilihan model penghapus dengan simpanan peramban
+// (dijalankan paling akhir, sesudah semua deklarasi siap).
+segarkanTombolPenghapus();
