@@ -2,6 +2,14 @@
 
 # BubbleTL — Penerjemah Manga & Komik AI
 
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/Lisensi-MIT-blue.svg" alt="Lisensi MIT"></a>
+</p>
+
+<p align="center">
+  <a href="https://bubble.riellabs.web.id"><img src="https://img.shields.io/badge/Buka_Aplikasi-Langsung-1DB954?style=for-the-badge" alt="Buka aplikasi" height="40"></a>
+</p>
+
 BubbleTL adalah alat penerjemah komik, manga, manhwa, dan webtoon dengan AI yang berjalan **sepenuhnya di browser**. Tidak ada pendaftaran, tidak ada login, dan tidak ada server: setiap pengguna memakai **kunci API AI miliknya sendiri**, sehingga kuota yang terpakai adalah kuota masing-masing.
 
 **Alamat penggunaan:** https://bubble.riellabs.web.id
@@ -40,3 +48,7 @@ Perlu dicatat bahwa halaman ini memuat pustaka bantu (pembaca PDF dan pembuat PD
 ---
 
 BubbleTL dibuat oleh **Riel Labs** dan merupakan versi publik dari RielTL.
+
+## Lisensi
+
+Proyek ini dilisensikan di bawah Lisensi MIT. Lihat berkas [LICENSE](LICENSE) untuk keterangan lengkap.
