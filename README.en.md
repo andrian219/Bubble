@@ -2,6 +2,14 @@
 
 # BubbleTL — AI Manga & Comic Translator
 
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License MIT"></a>
+</p>
+
+<p align="center">
+  <a href="https://bubble.riellabs.web.id"><img src="https://img.shields.io/badge/Open_App-Live-1DB954?style=for-the-badge" alt="Open the app" height="40"></a>
+</p>
+
 BubbleTL is an AI translator for comics, manga, manhwa, and webtoons that runs **entirely in your web browser**. There is no sign-up, no login, and no server: each user provides **their own AI API keys**, so the quota consumed is always their own.
 
 **Live address:** https://bubble.riellabs.web.id
@@ -40,3 +48,7 @@ Please note that the page loads its helper libraries (a PDF reader and a PDF mak
 ---
 
 BubbleTL is made by **Riel Labs** and is the public edition of RielTL.
+
+## License
+
+This project is licensed under the MIT License. See the [LICENSE](LICENSE) file for details.
