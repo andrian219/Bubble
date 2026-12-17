@@ -12,6 +12,7 @@
 
 <p align="center">
   <a href="https://bubble.riellabs.web.id"><img src="https://img.shields.io/badge/Buka_Aplikasi-Langsung-1DB954?style=for-the-badge" alt="Buka aplikasi" height="40"></a>
+  <a href="https://trakteer.id/riel283"><img src="https://img.shields.io/badge/Dukung_di-Trakteer-BF1E2E?style=for-the-badge" alt="Dukung di Trakteer" height="40"></a>
 </p>
 
 BubbleTL adalah alat penerjemah komik, manga, manhwa, dan webtoon dengan AI yang berjalan **sepenuhnya di browser**. Tidak ada pendaftaran, tidak ada login, dan tidak ada server: setiap pengguna memakai **kunci API AI miliknya sendiri**, sehingga kuota yang terpakai adalah kuota masing-masing.
