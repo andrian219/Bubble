@@ -1,5 +1,9 @@
 <p align="center"><a href="README.md">Bahasa Indonesia</a> | <a href="README.en.md">English</a></p>
 
+<p align="center">
+  <img src="logo.png" alt="Logo BubbleTL" width="140">
+</p>
+
 # BubbleTL — AI Manga & Comic Translator
 
 <p align="center">
